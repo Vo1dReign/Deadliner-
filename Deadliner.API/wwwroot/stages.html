@@ -1,10 +1,10 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DeadLiner — Технологический маршрут заказа</title>
-    <link rel="stylesheet" href="style.css?v=3.3.0">
+    <link rel="stylesheet" href="style.css?v=3.5.0">
     <style>
         .progress-box {
             background: var(--bg-card);
@@ -74,7 +74,7 @@
             box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
         }
     </style>
-    <script src="theme.js?v=3.4.0"></script>
+    <script src="theme.js?v=3.5.0"></script>
 </head>
 <body>
 
@@ -151,6 +151,7 @@
             </div>
 
             <div class="topbar-actions">
+                <button type="button" class="btn-modern btn-primary manager-only" id="btnAddStageTopBtn" onclick="openAddStageModal()">+ Добавить этап в маршрут</button>
                 <a href="index.html" class="btn-modern btn-ghost">← К списку заказов</a>
             </div>
         </header>
@@ -159,12 +160,12 @@
             <div class="page-header">
                 <div class="page-title">
                     <h1 id="orderTitle">Технологический маршрут заказа</h1>
-                    <p>Контроль исполнения переделов мебельного производства по технологической карте</p>
+                    <p>Индивидуальный маршрутный лист и оперативный контроль выполнения операций производства</p>
                 </div>
             </div>
 
             <!-- Визуальный трек прогресса -->
-            <div class="progress-box">
+            <div class="progress-box" id="progressBox">
                 <div class="progress-header">
                     <h3>Прогресс выполнения производственного цикла</h3>
                     <span id="progressPercent" class="progress-percent-badge">0%</span>
@@ -172,8 +173,20 @@
                 <div class="progress-track" id="progressTrack"></div>
             </div>
 
+            <!-- Заглушка, если этапы еще не сформированы -->
+            <div class="table-panel" id="emptyStagesPanel" style="display:none; text-align:center; padding: 48px 24px; margin-bottom: 24px; border: 2px dashed var(--border);">
+                <div style="font-size: 38px; margin-bottom: 12px;">📋</div>
+                <h3 style="font-size: 16.5px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">Маршрут заказа пока не сформирован</h3>
+                <p style="color: var(--text-secondary); max-width: 520px; margin: 0 auto 20px auto; font-size: 13.5px; line-height: 1.5;">
+                    У данного заказа нет базовых шаблонов. Добавьте технологические операции в соответствии с индивидуальным проектом изделия.
+                </p>
+                <button type="button" class="btn-modern btn-primary manager-only" onclick="openAddStageModal()">
+                    + Добавить первый этап
+                </button>
+            </div>
+
             <!-- Таблица технологических этапов -->
-            <div class="table-panel">
+            <div class="table-panel" id="stagesTablePanel">
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -184,13 +197,56 @@
                             <th style="width: 130px;">Мини-дедлайн</th>
                             <th style="width: 130px;">Факт. завершение</th>
                             <th style="width: 130px;">Статус</th>
-                            <th style="width: 220px;" class="no-sort">Управление</th>
+                            <th style="width: 250px;" class="no-sort">Управление</th>
                         </tr>
                     </thead>
                     <tbody id="stagesTable"></tbody>
                 </table>
             </div>
         </main>
+
+        <!-- Модальное окно добавления этапа в маршрут -->
+        <div class="custom-confirm-overlay" id="addStageModalOverlay" style="display:none;">
+            <div class="custom-confirm-box" style="max-width: 520px;">
+                <div class="custom-confirm-header" style="color:var(--brand-primary);">
+                    <div class="icon-circle" style="background: rgba(234, 88, 12, 0.1); color: var(--brand-primary);">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                    </div>
+                    <div class="custom-confirm-title">Добавить этап в маршрут заказа</div>
+                </div>
+                <form id="addStageToOrderForm" onsubmit="saveNewOrderStage(event)" style="padding: 10px 0 10px 0;">
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="selectCatalogStage" style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">
+                            Технологическая операция <span style="color:red;">*</span>
+                        </label>
+                        <select id="selectCatalogStage" class="form-control" style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); font-size:13.5px;" required onchange="onCatalogStageChange()">
+                            <option value="">-- Выберите операцию из регламента --</option>
+                        </select>
+                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:5px;">
+                            Нужна новая операция? <a href="catalog.html" target="_blank" style="color:var(--brand-primary); font-weight:600; text-decoration:underline;">Справочник операций цеха ↗</a>
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="selectStageAssignee" style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">
+                            Назначенный исполнитель (опционально)
+                        </label>
+                        <select id="selectStageAssignee" class="form-control" style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); font-size:13.5px;">
+                            <option value="">-- Не назначен (назначить позже) --</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 6px;">
+                        <label for="inputStagePlanDate" style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">
+                            Мини-дедлайн этапа (плановая дата) <span style="color:red;">*</span>
+                        </label>
+                        <input type="date" id="inputStagePlanDate" class="form-control" style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); font-size:13.5px;" required>
+                    </div>
+                    <div class="custom-confirm-actions" style="margin-top:20px;">
+                        <button type="button" class="btn-modern btn-ghost" onclick="closeAddStageModal()">Отмена</button>
+                        <button type="submit" class="btn-modern btn-primary">+ Добавить в маршрут</button>
+                    </div>
+                </form>
+            </div>
+        </div>
 
         <!-- Модальное окно назначения исполнителя и мини-дедлайна -->
         <div class="custom-confirm-overlay" id="assignModalOverlay" style="display:none;">
@@ -230,7 +286,7 @@
         </footer>
     </div>
 
-    <script src="auth.js?v=3.4.0"></script>
-    <script src="stages.js?v=3.4.0"></script>
+    <script src="auth.js?v=3.5.0"></script>
+    <script src="stages.js?v=3.5.0"></script>
 </body>
 </html>

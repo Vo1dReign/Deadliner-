@@ -22,52 +22,160 @@ public class EtapyZakazaController : ControllerBase
     [HttpGet("zakaz/{zakazId}")]
     public async Task<ActionResult<IEnumerable<EtapZakaza>>> GetZakaz(int zakazId)
     {
-        await EnsureStagesForOrderAsync(zakazId);
-
         return await _context.EtapyZakazov
             .Include(e => e.Etap)
                 .ThenInclude(ep => ep.RolOtvetstvennogo)
             .Include(e => e.Sotrudnik)
                 .ThenInclude(s => s!.Rol)
             .Where(e => e.IdZakaza == zakazId)
-            .OrderBy(e => e.Etap != null ? e.Etap.PoryadkovyNomer : 0)
+            .OrderBy(e => e.PlanData)
+            .ThenBy(e => e.Etap != null ? e.Etap.PoryadkovyNomer : 0)
             .ToListAsync();
     }
 
-    private async Task EnsureStagesForOrderAsync(int zakazId)
+    /// <summary>
+    /// Добавление технологического этапа в маршрут конкретного заказа
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> AddEtapToOrder([FromBody] CreateEtapZakazaDto dto)
     {
-        bool hasStages = await _context.EtapyZakazov.AnyAsync(e => e.IdZakaza == zakazId);
-        if (hasStages) return;
+        if (dto.IdZakaza <= 0)
+            return BadRequest(new { message = "Не указан идентификатор заказа." });
 
-        var zakaz = await _context.Zakazy.FindAsync(zakazId);
-        if (zakaz == null) return;
+        var zakaz = await _context.Zakazy.FindAsync(dto.IdZakaza);
+        if (zakaz == null)
+            return NotFound(new { message = "Заказ не найден." });
 
-        var catalog = await _context.EtapYProizvodstva
-            .OrderBy(p => p.PoryadkovyNomer)
-            .ToListAsync();
+        if (dto.IdEtapa <= 0)
+            return BadRequest(new { message = "Не указана технологическая операция." });
 
-        if (catalog.Count == 0) return;
+        var etapCatalog = await _context.EtapYProizvodstva
+            .Include(e => e.RolOtvetstvennogo)
+            .FirstOrDefaultAsync(e => e.Id == dto.IdEtapa);
 
-        int totalDays = Math.Max(1, zakaz.PlanDataOtgruzki.DayNumber - zakaz.DataPriema.DayNumber);
-        double step = (double)totalDays / catalog.Count;
+        if (etapCatalog == null)
+            return NotFound(new { message = "Технологическая операция не найдена в регламенте." });
 
-        for (int i = 0; i < catalog.Count; i++)
+        // Проверка прав пользователя (добавлять этапы может администратор, начальник цеха или назначенный менеджер проекта)
+        if (dto.RequesterId.HasValue)
         {
-            int addDays = (int)Math.Max(1, Math.Round((i + 1) * step));
-            if (addDays > totalDays) addDays = totalDays;
+            var requester = await _context.Sotrudniki
+                .Include(s => s.Rol)
+                .FirstOrDefaultAsync(s => s.Id == dto.RequesterId.Value);
 
-            var newStage = new EtapZakaza
+            bool isSupervisor = requester != null && (requester.IdRoli == 1 || (requester.Rol != null && requester.Rol.Nazvanie.ToLower().Contains("начальник")));
+            bool isProjectManager = zakaz.IdMenedzhera == dto.RequesterId.Value;
+
+            if (!isSupervisor && !isProjectManager)
             {
-                IdZakaza = zakaz.Id,
-                IdEtapa = catalog[i].Id,
-                Zakaz = zakaz,
-                Etap = catalog[i],
-                PlanData = zakaz.DataPriema.AddDays(addDays),
-                Status = "не начат"
-            };
-            _context.EtapyZakazov.Add(newStage);
+                return StatusCode(403, new { message = "Добавлять этапы в маршрут заказа может только менеджер этого проекта или администратор." });
+            }
         }
+
+        // Проверка исполнителя, если передан
+        Sotrudnik? assignee = null;
+        if (dto.IdSotrudnika.HasValue && dto.IdSotrudnika.Value > 0)
+        {
+            assignee = await _context.Sotrudniki
+                .Include(s => s.Rol)
+                .FirstOrDefaultAsync(s => s.Id == dto.IdSotrudnika.Value);
+
+            if (assignee != null)
+            {
+                int reqRole = etapCatalog.IdRoliOtvetstvennogo ?? 3;
+                bool isWorkshopOperation = reqRole == 3;
+                bool isOfficeWorker = assignee.IdRoli != 3 && assignee.IdRoli != 1;
+                if (isWorkshopOperation && isOfficeWorker)
+                {
+                    return BadRequest(new { 
+                        message = $"На производственную операцию цеха «{etapCatalog.Nazvanie}» нельзя назначить офисного сотрудника ({assignee.Fio}, {assignee.Rol?.Nazvanie ?? "Офис"}). На операции цеха назначаются только сотрудники цеха." 
+                    });
+                }
+            }
+        }
+
+        // Дата этапа: если не передана, устанавливаем дату отгрузки заказа
+        DateOnly planDate = dto.PlanData ?? zakaz.PlanDataOtgruzki;
+
+        var newStage = new EtapZakaza
+        {
+            IdZakaza = zakaz.Id,
+            ZakazId = zakaz.Id,
+            IdEtapa = etapCatalog.Id,
+            EtapId = etapCatalog.Id,
+            IdSotrudnika = assignee?.Id,
+            SotrudnikId = assignee?.Id,
+            PlanData = planDate,
+            Status = "не начат"
+        };
+
+        _context.EtapyZakazov.Add(newStage);
+
+        string assigneeText = assignee != null ? $", исполнитель: {assignee.Fio}" : "";
+        _context.ZhurnalIzmenenii.Add(new ZhurnalIzmenenii
+        {
+            IdZakaza = zakaz.Id,
+            IdSotrudnika = dto.RequesterId ?? 1,
+            DataIzmenenia = DateTime.Now,
+            OpisanieIzmenenia = $"В маршрут заказа добавлен этап «{etapCatalog.Nazvanie}» (план: {planDate:dd.MM.yyyy}{assigneeText})."
+        });
+
         await _context.SaveChangesAsync();
+
+        var created = await _context.EtapyZakazov
+            .Include(e => e.Etap)
+                .ThenInclude(ep => ep.RolOtvetstvennogo)
+            .Include(e => e.Sotrudnik)
+                .ThenInclude(s => s!.Rol)
+            .FirstOrDefaultAsync(e => e.Id == newStage.Id);
+
+        return CreatedAtAction(nameof(GetZakaz), new { zakazId = zakaz.Id }, created);
+    }
+
+    /// <summary>
+    /// Удаление этапа из маршрута заказа
+    /// </summary>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteEtap(int id, [FromQuery] int? requesterId = null)
+    {
+        var stage = await _context.EtapyZakazov
+            .Include(e => e.Etap)
+            .Include(e => e.Zakaz)
+            .FirstOrDefaultAsync(e => e.Id == id);
+
+        if (stage == null)
+            return NotFound(new { message = "Этап заказа не найден." });
+
+        if (requesterId.HasValue)
+        {
+            var requester = await _context.Sotrudniki
+                .Include(s => s.Rol)
+                .FirstOrDefaultAsync(s => s.Id == requesterId.Value);
+
+            bool isSupervisor = requester != null && (requester.IdRoli == 1 || (requester.Rol != null && requester.Rol.Nazvanie.ToLower().Contains("начальник")));
+            bool isProjectManager = stage.Zakaz != null && stage.Zakaz.IdMenedzhera == requesterId.Value;
+
+            if (!isSupervisor && !isProjectManager)
+            {
+                return StatusCode(403, new { message = "Удалять этапы из маршрута может только менеджер проекта этого заказа или администратор." });
+            }
+        }
+
+        string stageName = stage.Etap?.Nazvanie ?? $"#{stage.IdEtapa}";
+        int orderId = stage.IdZakaza;
+
+        _context.ZhurnalIzmenenii.Add(new ZhurnalIzmenenii
+        {
+            IdZakaza = orderId,
+            IdSotrudnika = requesterId ?? 1,
+            DataIzmenenia = DateTime.Now,
+            OpisanieIzmenenia = $"Из маршрута заказа удалён этап «{stageName}»."
+        });
+
+        _context.EtapyZakazov.Remove(stage);
+        await _context.SaveChangesAsync();
+
+        return Ok(new { message = $"Этап «{stageName}» успешно удален из маршрута заказа." });
     }
 
     /// <summary>
@@ -82,17 +190,6 @@ public class EtapyZakazaController : ControllerBase
 
         if (user == null)
             return NotFound(new { message = "Сотрудник не найден" });
-
-        // Убеждаемся, что у активных заказов сгенерированы этапы
-        var ordersWithoutStages = await _context.Zakazy
-            .Where(z => z.Status != "отгружен" && z.Status != "завершён" && !_context.EtapyZakazov.Any(e => e.IdZakaza == z.Id))
-            .Select(z => z.Id)
-            .ToListAsync();
-
-        foreach (var orderId in ordersWithoutStages)
-        {
-            await EnsureStagesForOrderAsync(orderId);
-        }
 
         bool isSupervisor = user.IdRoli == 1 || (user.Rol != null && user.Rol.Nazvanie.ToLower().Contains("начальник"));
 
@@ -348,4 +445,13 @@ public class UpdateEtapDto
 public class CompleteEtapDto
 {
     public int? SotrudnikId { get; set; }
+}
+
+public class CreateEtapZakazaDto
+{
+    public int IdZakaza { get; set; }
+    public int IdEtapa { get; set; }
+    public int? IdSotrudnika { get; set; }
+    public DateOnly? PlanData { get; set; }
+    public int? RequesterId { get; set; }
 }
