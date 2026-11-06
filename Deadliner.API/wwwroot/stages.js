@@ -42,7 +42,7 @@ async function loadCatalogStages() {
             allCatalogStages = await res.json();
         }
     } catch (e) {
-        console.error('Ошибка загрузки регламента операций:', e);
+        console.error('Ошибка загрузки каталога операций:', e);
     }
 }
 
@@ -267,16 +267,24 @@ async function deleteStageFromOrder(stageId, stageName) {
 }
 
 // ==========================================================================
-// МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ ЭТАПА В МАРШРУТ
+// МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ ЭТАПА В МАРШРУТ (ПОЛНОСТЬЮ РУЧНОЕ СОСТАВЛЕНИЕ)
 // ==========================================================================
 
 function openAddStageModal() {
-    if (allCatalogStages.length === 0) {
-        loadCatalogStages().then(populateCatalogDropdown);
-    } else {
-        populateCatalogDropdown();
-    }
+    const nameInput = document.getElementById('inputStageName');
+    nameInput.value = '';
 
+    // Заполняем подсказки истории названий в datalist (если есть)
+    const datalist = document.getElementById('stagesHistoryList');
+    datalist.innerHTML = '';
+    const uniqueNames = [...new Set(allCatalogStages.map(s => s.nazvanie).filter(Boolean))];
+    uniqueNames.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        datalist.appendChild(opt);
+    });
+
+    // Дефолтная дата дедлайна
     const planDateInput = document.getElementById('inputStagePlanDate');
     if (currentOrder && currentOrder.planDataOtgruzki) {
         planDateInput.value = currentOrder.planDataOtgruzki;
@@ -286,41 +294,27 @@ function openAddStageModal() {
         planDateInput.value = d.toISOString().slice(0, 10);
     }
 
+    onStageRoleChange();
+
     const overlay = document.getElementById('addStageModalOverlay');
     overlay.style.display = 'flex';
     overlay.classList.add('active');
+    setTimeout(() => nameInput.focus(), 100);
 }
 
-function populateCatalogDropdown() {
-    const select = document.getElementById('selectCatalogStage');
-    select.innerHTML = '<option value="">-- Выберите операцию из регламента --</option>';
-
-    allCatalogStages.forEach(item => {
-        const opt = document.createElement('option');
-        opt.value = item.id;
-        const role = item.rolOtvetstvennogo?.nazvanie ?? (item.idRoliOtvetstvennogo === 3 ? 'Сотрудник цеха' : 'Специалист');
-        opt.textContent = `№ ${item.poryadkovyNomer} • ${item.nazvanie} (${role})`;
-        select.appendChild(opt);
-    });
-
-    onCatalogStageChange();
-}
-
-function onCatalogStageChange() {
-    const selectStage = document.getElementById('selectCatalogStage');
-    const selectedId = parseInt(selectStage.value);
+function onStageRoleChange() {
+    const roleSelect = document.getElementById('selectStageRole');
+    const roleId = parseInt(roleSelect.value);
     const assigneeSelect = document.getElementById('selectStageAssignee');
     assigneeSelect.innerHTML = '<option value="">-- Не назначен (назначить позже) --</option>';
 
-    const stageObj = allCatalogStages.find(s => s.id === selectedId);
-    const reqRole = stageObj ? (stageObj.idRoliOtvetstvennogo ?? 3) : 3;
-    const isWorkshopOperation = reqRole === 3;
+    const isWorkshop = roleId === 3;
 
     const filtered = allEmployees.filter(emp => {
-        if (isWorkshopOperation) {
+        if (isWorkshop) {
             return emp.idRoli === 3 || (emp.rol && emp.rol.nazvanie === 'Сотрудник цеха');
         } else {
-            return emp.idRoli !== 3 && (!emp.rol || emp.rol.nazvanie !== 'Сотрудник цеха');
+            return emp.idRoli === roleId || (emp.idRoli !== 3 && (!emp.rol || emp.rol.nazvanie !== 'Сотрудник цеха'));
         }
     });
 
@@ -343,19 +337,21 @@ function closeAddStageModal() {
 async function saveNewOrderStage(event) {
     event.preventDefault();
 
-    const stageIdVal = parseInt(document.getElementById('selectCatalogStage').value);
+    const stageNameVal = document.getElementById('inputStageName').value.trim();
+    const roleVal = parseInt(document.getElementById('selectStageRole').value);
     const empIdVal = document.getElementById('selectStageAssignee').value;
     const planDateVal = document.getElementById('inputStagePlanDate').value;
 
-    if (!stageIdVal || !planDateVal) {
-        showToast('Пожалуйста, выберите операцию и укажите дату мини-дедлайна', 'warning');
+    if (!stageNameVal || !planDateVal) {
+        showToast('Пожалуйста, введите название этапа и укажите дату мини-дедлайна', 'warning');
         return;
     }
 
     const user = JSON.parse(localStorage.getItem('user')) || {};
     const payload = {
         idZakaza: parseInt(zakazId),
-        idEtapa: stageIdVal,
+        nazvanie: stageNameVal,
+        idRoliOtvetstvennogo: roleVal,
         planData: planDateVal,
         requesterId: user.id ?? 1
     };
@@ -371,8 +367,9 @@ async function saveNewOrderStage(event) {
         });
 
         if (res.ok) {
-            showToast('Технологический этап успешно добавлен в маршрут заказа!', 'success');
+            showToast(`Этап «${stageNameVal}» успешно добавлен в маршрут заказа!`, 'success');
             closeAddStageModal();
+            loadCatalogStages(); // обновляем справочник
             loadStages();
         } else {
             const errData = await res.json().catch(() => ({}));

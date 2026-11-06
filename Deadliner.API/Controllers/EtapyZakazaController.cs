@@ -46,15 +46,39 @@ public class EtapyZakazaController : ControllerBase
         if (zakaz == null)
             return NotFound(new { message = "Заказ не найден." });
 
-        if (dto.IdEtapa <= 0)
-            return BadRequest(new { message = "Не указана технологическая операция." });
+        EtapProizvodstva? etapCatalog = null;
+        if (dto.IdEtapa.HasValue && dto.IdEtapa.Value > 0)
+        {
+            etapCatalog = await _context.EtapYProizvodstva
+                .Include(e => e.RolOtvetstvennogo)
+                .FirstOrDefaultAsync(e => e.Id == dto.IdEtapa.Value);
+        }
 
-        var etapCatalog = await _context.EtapYProizvodstva
-            .Include(e => e.RolOtvetstvennogo)
-            .FirstOrDefaultAsync(e => e.Id == dto.IdEtapa);
+        if (etapCatalog == null && !string.IsNullOrWhiteSpace(dto.Nazvanie))
+        {
+            string cleanName = dto.Nazvanie.Trim();
+            etapCatalog = await _context.EtapYProizvodstva
+                .Include(e => e.RolOtvetstvennogo)
+                .FirstOrDefaultAsync(e => e.Nazvanie.ToLower() == cleanName.ToLower());
+
+            if (etapCatalog == null)
+            {
+                int maxOrder = await _context.EtapYProizvodstva.MaxAsync(e => (int?)e.PoryadkovyNomer) ?? 0;
+                int targetRole = dto.IdRoliOtvetstvennogo ?? 3;
+                etapCatalog = new EtapProizvodstva
+                {
+                    Nazvanie = cleanName,
+                    PoryadkovyNomer = maxOrder + 1,
+                    TipEtapa = "ручной",
+                    IdRoliOtvetstvennogo = targetRole
+                };
+                _context.EtapYProizvodstva.Add(etapCatalog);
+                await _context.SaveChangesAsync();
+            }
+        }
 
         if (etapCatalog == null)
-            return NotFound(new { message = "Технологическая операция не найдена в регламенте." });
+            return BadRequest(new { message = "Укажите название технологического этапа." });
 
         // Проверка прав пользователя (добавлять этапы может администратор, начальник цеха или назначенный менеджер проекта)
         if (dto.RequesterId.HasValue)
@@ -450,7 +474,9 @@ public class CompleteEtapDto
 public class CreateEtapZakazaDto
 {
     public int IdZakaza { get; set; }
-    public int IdEtapa { get; set; }
+    public int? IdEtapa { get; set; }
+    public string? Nazvanie { get; set; }
+    public int? IdRoliOtvetstvennogo { get; set; }
     public int? IdSotrudnika { get; set; }
     public DateOnly? PlanData { get; set; }
     public int? RequesterId { get; set; }
