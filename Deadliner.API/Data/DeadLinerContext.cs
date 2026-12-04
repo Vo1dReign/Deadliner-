@@ -6,7 +6,6 @@ public class DeadlinerContext : DbContext
 {
     public DeadlinerContext(DbContextOptions<DeadlinerContext> options): base(options)
     {
-        
     }
     public DbSet<Rol> Roli {get; set;}
     public DbSet<Sotrudnik> Sotrudniki {get; set;}
@@ -17,6 +16,11 @@ public class DeadlinerContext : DbContext
     public DbSet<EtapZakaza> EtapyZakazov  {get; set;}
     public DbSet<PorogSrochnosti> PorogiSrochnosti {get; set;}
     public DbSet<ZhurnalIzmenenii> ZhurnalIzmenenii {get; set;}
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        optionsBuilder.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -32,7 +36,5 @@ public class DeadlinerContext : DbContext
         .HasForeignKey(z => z.IdSotrudnika)
         .OnDelete(DeleteBehavior.Restrict);
     }
-
 }
-
 

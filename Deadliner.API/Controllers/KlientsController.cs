@@ -18,7 +18,7 @@ public class KlientyController : ControllerBase
         _context = context;
         _phoneService = phoneService;
     }
-    
+
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Klient>>> GetAll()
     {

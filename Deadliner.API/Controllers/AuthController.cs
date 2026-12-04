@@ -14,10 +14,7 @@ public class AuthController : ControllerBase
         _phoneService = phoneService;
     }
 
-    /// <summary>
-    /// Отправка проверочного SMS-кода на номер телефона сотрудника
-    /// </summary>
-    [HttpPost("send-code")]
+        [HttpPost("send-code")]
     public IActionResult SendCode([FromBody] SendCodeDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.Telefon))
@@ -27,20 +24,16 @@ public class AuthController : ControllerBase
         if (!result.Success)
             return BadRequest(new { message = result.Message });
 
-        // В учебном/демонстрационном режиме возвращаем testCode для мгновенного тестирования в браузере
         return Ok(new
         {
             success = true,
             message = result.Message,
-            testCode = result.TestCode, // Для удобства защиты и демонстрации без реального шлюза
+            testCode = result.TestCode,
             phone = _phoneService.NormalizePhone(dto.Telefon)
         });
     }
 
-    /// <summary>
-    /// Проверка введенного одноразового кода
-    /// </summary>
-    [HttpPost("verify-code")]
+        [HttpPost("verify-code")]
     public IActionResult VerifyCode([FromBody] VerifyCodeDto dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.Telefon) || string.IsNullOrWhiteSpace(dto.Code))

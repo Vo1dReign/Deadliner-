@@ -5,10 +5,6 @@ using Xunit;
 
 namespace Deadliner.Tests;
 
-/// <summary>
-/// Модульные тесты подсистем криптографии и SMS-верификации телефонов
-/// Сервисы: PasswordHasherService, PhoneVerificationService
-/// </summary>
 public class SecurityAndAuthServiceTests
 {
     private readonly PasswordHasherService _hasher = new();
@@ -66,7 +62,7 @@ public class SecurityAndAuthServiceTests
         var (isValid, needsRehash) = _hasher.VerifyPassword(rawPassword, storedPlaintext);
 
         Assert.True(isValid);
-        Assert.True(needsRehash); // Требует немедленного хэширования в БД
+        Assert.True(needsRehash);
     }
 
     [Theory]
@@ -82,13 +78,13 @@ public class SecurityAndAuthServiceTests
     }
 
     [Theory]
-    [InlineData("+375296093512", true)]  // A1/МТС 29
-    [InlineData("+375445931852", true)]  // A1 44
-    [InlineData("+375331234567", true)]  // МТС 33
-    [InlineData("+375251234567", true)]  // Life 25
-    [InlineData("+375172223344", true)]  // Минск город 17
-    [InlineData("+79991234567", false)]  // Номер РФ не должен приниматься валидатором РБ
-    [InlineData("12345", false)]         // Неполный номер
+    [InlineData("+375296093512", true)]
+    [InlineData("+375445931852", true)]
+    [InlineData("+375331234567", true)]
+    [InlineData("+375251234567", true)]
+    [InlineData("+375172223344", true)]
+    [InlineData("+79991234567", false)]
+    [InlineData("12345", false)]
     public void Test_PhoneVerification_IsValidBelarusPhone(string phone, bool expected)
     {
         bool isValid = _phoneService.IsValidBelarusPhone(phone);
@@ -101,21 +97,17 @@ public class SecurityAndAuthServiceTests
     {
         string phone = "+375 (29) 111-22-33";
 
-        // 1. Отправка кода
         var sendResult = _phoneService.SendCode(phone);
         Assert.True(sendResult.Success);
         Assert.NotNull(sendResult.TestCode);
         Assert.Equal(4, sendResult.TestCode.Length);
 
-        // 2. Проверка неверного кода
         bool wrongVerify = _phoneService.VerifyCode(phone, "0000");
         Assert.False(wrongVerify);
 
-        // 3. Проверка верного кода
         bool validVerify = _phoneService.VerifyCode(phone, sendResult.TestCode);
         Assert.True(validVerify);
 
-        // 4. Проверка, что номер помечен как подтвержденный в кэше
         bool isVerified = _phoneService.IsPhoneVerified(phone);
         Assert.True(isVerified);
     }

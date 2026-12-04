@@ -9,9 +9,6 @@ using Xunit;
 
 namespace Deadliner.Tests;
 
-/// <summary>
-/// Тесты для EtapyZakazaController: проверка отсутствия автогенерации, добавления и удаления этапов
-/// </summary>
 public class EtapyZakazaControllerTests
 {
     private DeadlinerContext CreateInMemoryContext()
@@ -22,12 +19,10 @@ public class EtapyZakazaControllerTests
 
         var context = new DeadlinerContext(options);
 
-        // Роли
         context.Roli.Add(new Rol { Id = 1, Nazvanie = "Администратор" });
         context.Roli.Add(new Rol { Id = 3, Nazvanie = "Сотрудник цеха" });
         context.Roli.Add(new Rol { Id = 1002, Nazvanie = "Дизайнер" });
 
-        // Сотрудники
         context.Sotrudniki.Add(new Sotrudnik
         {
             Id = 1,
@@ -53,7 +48,6 @@ public class EtapyZakazaControllerTests
             IdRoli = 1002
         });
 
-        // Клиент и заказ
         context.Klienty.Add(new Klient
         {
             Id = 1,
@@ -72,7 +66,6 @@ public class EtapyZakazaControllerTests
             SummaPredoplaty = 500
         });
 
-        // Операции в регламенте
         context.EtapYProizvodstva.Add(new EtapProizvodstva
         {
             Id = 101,
@@ -143,7 +136,6 @@ public class EtapyZakazaControllerTests
         Assert.Equal(2, stage.IdSotrudnika);
         Assert.Equal("не начат", stage.Status);
 
-        // Проверяем, что в БД теперь 1 этап
         var stages = await db.EtapyZakazov.Where(e => e.IdZakaza == 10).ToListAsync();
         Assert.Single(stages);
     }
@@ -154,7 +146,6 @@ public class EtapyZakazaControllerTests
         var db = CreateInMemoryContext();
         var controller = CreateController(db);
 
-        // Попытка назначить Дизайнера (Id=3) на станочную цеховую операцию (IdEtapa=101)
         var dto = new CreateEtapZakazaDto
         {
             IdZakaza = 10,
@@ -174,7 +165,6 @@ public class EtapyZakazaControllerTests
         var db = CreateInMemoryContext();
         var controller = CreateController(db);
 
-        // Добавляем этап
         var stage = new EtapZakaza
         {
             Id = 55,

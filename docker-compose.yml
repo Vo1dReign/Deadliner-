@@ -1,0 +1,32 @@
+services:
+  deadliner-db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: deadliner-db
+    restart: unless-stopped
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=48986691nN!
+    ports:
+      - "1433:1433"
+    volumes:
+      - deadliner_mssql_data:/var/opt/mssql
+
+  deadliner-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deadliner-web
+    restart: unless-stopped
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:5216;https://+:7145
+      - ConnectionStrings__DefaultConnection=Server=deadliner-db,1433;Database=Deadliner;User Id=sa;Password=48986691nN!;TrustServerCertificate=True;
+    ports:
+      - "80:5216"
+      - "5216:5216"
+      - "7145:7145"
+    depends_on:
+      - deadliner-db
+
+volumes:
+  deadliner_mssql_data:

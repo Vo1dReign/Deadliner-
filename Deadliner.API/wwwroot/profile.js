@@ -3,13 +3,11 @@
 let currentProfile = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
-    // 1. Проверка авторизации
     const user = showUserInfo();
     if (!user) return;
 
     applyRoleRules(user);
 
-    // 2. Загрузка подробных данных профиля с сервера
     await loadProfileData(user.id);
 });
 
@@ -40,7 +38,6 @@ function renderProfile(p) {
     const initials = p.fio ? p.fio.charAt(0).toUpperCase() : 'U';
     const roleName = p.rol ? p.rol.nazvanie : (localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')).rol : 'Сотрудник');
 
-    // Hero-карточка
     const avatarEl = document.getElementById('profileAvatarLarge');
     const btnDel = document.getElementById('btnDeletePhoto');
     if (p.foto) {
@@ -55,7 +52,6 @@ function renderProfile(p) {
     document.getElementById('profileHeroRole').textContent = roleName;
     document.getElementById('topbarUserRole').textContent = `${roleName} • Онлайн`;
 
-    // Метаданные
     document.getElementById('metaUserId').textContent = `#${p.id}`;
     document.getElementById('metaUserLogin').textContent = p.login || '—';
     document.getElementById('metaUserPhone').textContent = p.telefon || 'Не указан';
@@ -72,14 +68,12 @@ function renderProfile(p) {
     }
     document.getElementById('metaUserAccess').textContent = accessDesc;
 
-    // Заполнение формы личных данных
     document.getElementById('profileFio').value = p.fio || '';
     document.getElementById('profilePhone').value = p.telefon || '';
     document.getElementById('profileLogin').value = p.login || '';
     document.getElementById('profileRoleDisabled').value = roleName;
 }
 
-// Сохранение личных данных
 async function saveProfileInfo(event) {
     event.preventDefault();
     const alertBox = document.getElementById('infoAlert');
@@ -118,13 +112,11 @@ async function saveProfileInfo(event) {
             currentProfile.telefon = telefon || null;
             currentProfile.login = login;
 
-            // Обновляем данные текущей сессии в localStorage
             const localUser = JSON.parse(localStorage.getItem('user')) || {};
             localUser.fio = fio;
             localUser.login = login;
             localStorage.setItem('user', JSON.stringify(localUser));
 
-            // Обновляем отображение
             renderProfile(currentProfile);
             showUserInfo();
 
@@ -138,7 +130,6 @@ async function saveProfileInfo(event) {
     }
 }
 
-// Смена пароля
 async function changePassword(event) {
     event.preventDefault();
     const alertBox = document.getElementById('passwordAlert');
@@ -151,7 +142,6 @@ async function changePassword(event) {
     const newPass = document.getElementById('newPassword').value.trim();
     const confirmPass = document.getElementById('confirmPassword').value.trim();
 
-    // Проверка текущего пароля (если сохранён на сервере)
     if (currentProfile.parol && currentPass !== currentProfile.parol) {
         showCustomAlert(alertBox, 'Текущий пароль указан неверно!', 'error');
         return;
@@ -186,7 +176,6 @@ async function changePassword(event) {
         if (res.ok) {
             currentProfile.parol = newPass;
 
-            // Очистка полей ввода пароля
             document.getElementById('currentPassword').value = '';
             document.getElementById('newPassword').value = '';
             document.getElementById('confirmPassword').value = '';
@@ -207,7 +196,6 @@ function showCustomAlert(box, text, type) {
     box.style.display = 'flex';
 }
 
-// Загрузка и удаление фотографии профиля
 function triggerPhotoUpload() {
     document.getElementById('photoFileInput').click();
 }
@@ -230,14 +218,12 @@ async function handlePhotoSelected(event) {
     reader.onload = async (e) => {
         const img = new Image();
         img.onload = async () => {
-            // Масштабируем до 256x256 для ультра-быстрой загрузки и хранения
             const canvas = document.createElement('canvas');
             const size = 256;
             canvas.width = size;
             canvas.height = size;
             const ctx = canvas.getContext('2d');
 
-            // Center-crop кадрирование
             const minSide = Math.min(img.width, img.height);
             const sx = (img.width - minSide) / 2;
             const sy = (img.height - minSide) / 2;
@@ -265,7 +251,6 @@ async function uploadPhotoToServer(base64Photo) {
         if (res.ok) {
             currentProfile.foto = base64Photo;
 
-            // Обновляем текущую сессию в localStorage
             const localUser = JSON.parse(localStorage.getItem('user')) || {};
             localUser.foto = base64Photo;
             localStorage.setItem('user', JSON.stringify(localUser));
@@ -304,7 +289,6 @@ async function deleteProfilePhoto() {
         if (res.ok) {
             currentProfile.foto = null;
 
-            // Обновляем текущую сессию в localStorage
             const localUser = JSON.parse(localStorage.getItem('user')) || {};
             delete localUser.foto;
             localStorage.setItem('user', JSON.stringify(localUser));

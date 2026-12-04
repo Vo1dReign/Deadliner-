@@ -15,11 +15,8 @@ public class ZakazyController : ControllerBase
     {
         _context = context;
     }
-    
-    /// <summary>
-    /// Получение списка заказов с поддержкой фильтрации, поиска, сортировки и пагинации
-    /// </summary>
-    [HttpGet]
+
+        [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] string? search = null,
         [FromQuery] string? status = null,
@@ -38,14 +35,17 @@ public class ZakazyController : ControllerBase
             .Include(z => z.Klient)
             .Include(z => z.Menedzher)
                 .ThenInclude(m => m!.Rol)
-            .Include(z => z.EtapyZakaza);
+            .Include(z => z.Izdeliya)
+            .Include(z => z.EtapyZakaza)
+                .ThenInclude(ez => ez.Etap);
 
-        // 1. Полнотекстовый контекстный поиск (номер, клиент, телефон, адрес объекта, менеджер)
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
             query = query.Where(z =>
                 z.Id.ToString().Contains(s) ||
+                (z.NomerZakaza != null && z.NomerZakaza.ToLower().Contains(s)) ||
+                (z.NomerDogovora != null && z.NomerDogovora.ToLower().Contains(s)) ||
                 (z.Klient != null && (
                     z.Klient.FioNazvanie.ToLower().Contains(s) ||
                     (z.Klient.Telefon != null && z.Klient.Telefon.ToLower().Contains(s)) ||
@@ -55,7 +55,6 @@ public class ZakazyController : ControllerBase
             );
         }
 
-        // 2. Фильтрация по статусу
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             var st = status.Trim().ToLower();
@@ -73,19 +72,16 @@ public class ZakazyController : ControllerBase
                 query = query.Where(z => z.Status.ToLower() == st);
         }
 
-        // 3. Фильтрация по контрагенту (клиенту)
         if (klientId.HasValue && klientId.Value > 0)
         {
             query = query.Where(z => z.IdKlienta == klientId.Value);
         }
 
-        // 4. Фильтрация по менеджеру проекта
         if (menedzherId.HasValue && menedzherId.Value > 0)
         {
             query = query.Where(z => z.IdMenedzhera == menedzherId.Value);
         }
 
-        // 5. Фильтрация по календарному периоду (приём или отгрузка)
         bool filterByPriem = string.Equals(dateType, "priem", StringComparison.OrdinalIgnoreCase);
         if (filterByPriem)
         {
@@ -102,7 +98,6 @@ public class ZakazyController : ControllerBase
                 query = query.Where(z => z.PlanDataOtgruzki <= dateTo.Value);
         }
 
-        // 6. Фильтрация по зонам срочности (зеленая, желтая, красная)
         if (!string.IsNullOrWhiteSpace(urgency))
         {
             var u = urgency.Trim().ToLower();
@@ -127,16 +122,18 @@ public class ZakazyController : ControllerBase
             }
         }
 
-        // 7. Сортировка данных
         bool isAsc = string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase);
         query = (sortBy?.ToLower()) switch
         {
-            "id" => isAsc ? query.OrderBy(z => z.Id) : query.OrderByDescending(z => z.Id),
-            "klient" => isAsc 
-                ? query.OrderBy(z => z.Klient != null ? z.Klient.FioNazvanie : "") 
+            "id" or "nomerzakaza" => isAsc ? query.OrderBy(z => z.NomerZakaza ?? z.Id.ToString()) : query.OrderByDescending(z => z.NomerZakaza ?? z.Id.ToString()),
+            "klient" => isAsc
+                ? query.OrderBy(z => z.Klient != null ? z.Klient.FioNazvanie : "")
                 : query.OrderByDescending(z => z.Klient != null ? z.Klient.FioNazvanie : ""),
+            "nomerdogovora" or "dogovor" => isAsc ? query.OrderBy(z => z.NomerDogovora ?? "") : query.OrderByDescending(z => z.NomerDogovora ?? ""),
+            "montazhsbor" or "montazh" => isAsc ? query.OrderBy(z => z.MontazhSbor ?? "") : query.OrderByDescending(z => z.MontazhSbor ?? ""),
             "datapriema" or "datepriem" => isAsc ? query.OrderBy(z => z.DataPriema) : query.OrderByDescending(z => z.DataPriema),
             "plandataotgruzki" or "deadline" => isAsc ? query.OrderBy(z => z.PlanDataOtgruzki) : query.OrderByDescending(z => z.PlanDataOtgruzki),
+            "factdataotgruzki" or "factdata" => isAsc ? query.OrderBy(z => z.FactDataOtgruzki) : query.OrderByDescending(z => z.FactDataOtgruzki),
             "status" => isAsc ? query.OrderBy(z => z.Status) : query.OrderByDescending(z => z.Status),
             _ => isAsc ? query.OrderBy(z => z.Id) : query.OrderByDescending(z => z.Id)
         };
@@ -144,7 +141,6 @@ public class ZakazyController : ControllerBase
         int totalCount = await query.CountAsync();
         Response.Headers["X-Total-Count"] = totalCount.ToString();
 
-        // 8. Постраничная пагинация (если передан параметр page)
         if (page.HasValue && page.Value > 0)
         {
             int size = pageSize.HasValue && pageSize.Value > 0 ? pageSize.Value : 10;
@@ -164,7 +160,6 @@ public class ZakazyController : ControllerBase
             });
         }
 
-        // Если пагинация не запрошена — отдаем полный отфильтрованный список (обратная совместимость)
         var allItems = await query.ToListAsync();
         return Ok(allItems);
     }
@@ -284,7 +279,7 @@ public class ZakazyController : ControllerBase
 
         if (changes.Count > 0 || !string.IsNullOrWhiteSpace(dto.Note))
         {
-            string desc = changes.Count > 0 
+            string desc = changes.Count > 0
                 ? $"Корректировка параметров заказа менеджером: {string.Join("; ", changes)}."
                 : "Параметры заказа сохранены без изменений.";
             if (!string.IsNullOrWhiteSpace(dto.Note))
@@ -344,7 +339,6 @@ public class ZakazyController : ControllerBase
             logText += $" Комментарий: {req.Note.Trim()}";
         }
 
-        // Фиксация в журнале аудита
         _context.ZhurnalIzmenenii.Add(new ZhurnalIzmenenii
         {
             IdZakaza = zakaz.Id,
@@ -397,10 +391,7 @@ public class ZakazyController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>
-    /// Сводная статистика и KPI (текущий vs прошлый месяц, соблюдение сроков)
-    /// </summary>
-    [HttpGet("stats")]
+        [HttpGet("stats")]
     public async Task<IActionResult> GetStats()
     {
         var allOrders = await _context.Zakazy
@@ -416,36 +407,34 @@ public class ZakazyController : ControllerBase
         int totalOrders = allOrders.Count;
         int activeOrders = allOrders.Count(o => o.Status != "отгружен" && o.Status != "завершён");
         int shippedOrders = allOrders.Count(o => o.Status == "отгружен" || o.Status == "завершён");
-        int overdueOrders = allOrders.Count(o => o.Status == "просрочен" || 
+        int overdueOrders = allOrders.Count(o => o.Status == "просрочен" ||
             (o.FactDataOtgruzki.HasValue && o.FactDataOtgruzki.Value > o.PlanDataOtgruzki) ||
             (!o.FactDataOtgruzki.HasValue && today > o.PlanDataOtgruzki && o.Status != "отгружен" && o.Status != "завершён"));
 
-        // Заказы текущего месяца (по дате отгрузки или дате приема)
-        var curMonthOrders = allOrders.Where(o => o.DataPriema >= firstDayCurrentMonth || 
+        var curMonthOrders = allOrders.Where(o => o.DataPriema >= firstDayCurrentMonth ||
             (o.FactDataOtgruzki.HasValue && o.FactDataOtgruzki.Value >= firstDayCurrentMonth)).ToList();
-        
+
         int curShipped = curMonthOrders.Count(o => o.Status == "отгружен" || o.Status == "завершён");
-        int curOverdue = curMonthOrders.Count(o => 
+        int curOverdue = curMonthOrders.Count(o =>
             (o.FactDataOtgruzki.HasValue && o.FactDataOtgruzki.Value > o.PlanDataOtgruzki) ||
             (!o.FactDataOtgruzki.HasValue && today > o.PlanDataOtgruzki));
         int curOnTime = curShipped - curMonthOrders.Count(o => o.FactDataOtgruzki.HasValue && o.FactDataOtgruzki.Value > o.PlanDataOtgruzki);
         if (curOnTime < 0) curOnTime = 0;
-        double curAdherence = curMonthOrders.Count > 0 
+        double curAdherence = curMonthOrders.Count > 0
             ? Math.Round(((double)(curMonthOrders.Count - curOverdue) / curMonthOrders.Count) * 100, 1)
             : 100.0;
 
-        // Заказы прошлого месяца
-        var prevMonthOrders = allOrders.Where(o => 
+        var prevMonthOrders = allOrders.Where(o =>
             (o.DataPriema >= firstDayPrevMonth && o.DataPriema <= lastDayPrevMonth) ||
             (o.FactDataOtgruzki.HasValue && o.FactDataOtgruzki.Value >= firstDayPrevMonth && o.FactDataOtgruzki.Value <= lastDayPrevMonth)).ToList();
 
         int prevShipped = prevMonthOrders.Count(o => o.Status == "отгружен" || o.Status == "завершён");
-        int prevOverdue = prevMonthOrders.Count(o => 
+        int prevOverdue = prevMonthOrders.Count(o =>
             (o.FactDataOtgruzki.HasValue && o.FactDataOtgruzki.Value > o.PlanDataOtgruzki) ||
             (!o.FactDataOtgruzki.HasValue && o.PlanDataOtgruzki < firstDayCurrentMonth));
         int prevOnTime = prevShipped - prevMonthOrders.Count(o => o.FactDataOtgruzki.HasValue && o.FactDataOtgruzki.Value > o.PlanDataOtgruzki);
         if (prevOnTime < 0) prevOnTime = 0;
-        double prevAdherence = prevMonthOrders.Count > 0 
+        double prevAdherence = prevMonthOrders.Count > 0
             ? Math.Round(((double)(prevMonthOrders.Count - prevOverdue) / prevMonthOrders.Count) * 100, 1)
             : 100.0;
 
@@ -476,10 +465,7 @@ public class ZakazyController : ControllerBase
         });
     }
 
-    /// <summary>
-    /// Архив отгруженных и закрытых заказов предприятия
-    /// </summary>
-    [HttpGet("history")]
+        [HttpGet("history")]
     public async Task<ActionResult<IEnumerable<object>>> GetHistory()
     {
         var shipped = await _context.Zakazy

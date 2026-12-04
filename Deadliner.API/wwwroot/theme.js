@@ -1,9 +1,3 @@
-/**
- * DeadLiner MES — Менеджер темы оформления (Светлая / Тёмная)
- * ООО «МикМебель»
- */
-
-// Экран цеха (workshop.html) и печатная форма (print-order.html) работают в фиксированном режиме без переключателя
 const isWorkshopScreen = window.location.pathname.toLowerCase().includes('workshop.html');
 const isPrintScreen = window.location.pathname.toLowerCase().includes('print-order.html');
 
@@ -18,11 +12,10 @@ const isPrintScreen = window.location.pathname.toLowerCase().includes('print-ord
         }
 
         const savedTheme = localStorage.getItem('deadliner_theme');
-        // Если тема ещё не была сохранена, по умолчанию включаем тёмную тему
+
         const activeTheme = savedTheme || 'dark';
         document.documentElement.setAttribute('data-theme', activeTheme);
-        
-        // Быстрое обновление логотипа при первой готовности документа
+
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', () => updateLogos(activeTheme));
         } else {
@@ -40,12 +33,12 @@ function getTheme() {
 function updateLogos(theme) {
     if (isWorkshopScreen || isPrintScreen) return;
     const isDark = (theme === 'dark');
-    const targetSrc = isDark ? 'logo_dark.png' : 'logo.png';
+    const targetSrc = isDark ? 'logo_dark.png?v=4.0.0' : 'logo.png?v=4.0.0';
     const logos = document.querySelectorAll('.sidebar-logo-img, .company-logo, .login-header img, .card-header img, img[alt*="МикМебель"]');
     logos.forEach(img => {
         const src = img.getAttribute('src') || '';
         if (src.includes('logo.png') || src.includes('logo_dark.png')) {
-            if (!src.endsWith(targetSrc)) {
+            if (src !== targetSrc) {
                 img.src = targetSrc;
             }
         }
@@ -116,7 +109,6 @@ function initThemeUI() {
     if (isWorkshopScreen || isPrintScreen) return;
     const isDark = getTheme() === 'dark';
 
-    // 1. Если на странице есть .topbar-actions (все основные рабочие экраны)
     const topbarActions = document.querySelector('.topbar-actions');
     if (topbarActions && !document.getElementById('topbarThemeToggle')) {
         const btn = document.createElement('button');
@@ -129,7 +121,6 @@ function initThemeUI() {
         topbarActions.insertBefore(btn, topbarActions.firstChild);
     }
 
-    // 2. Если на странице нет topbar (авторизация login.html, register.html)
     if (!topbarActions && !document.getElementById('floatingThemeToggle')) {
         const floatingBox = document.createElement('div');
         floatingBox.id = 'floatingThemeToggle';
@@ -146,7 +137,6 @@ function initThemeUI() {
         document.body.appendChild(floatingBox);
     }
 
-    // Инициализация логотипа
     updateLogos(getTheme());
 }
 

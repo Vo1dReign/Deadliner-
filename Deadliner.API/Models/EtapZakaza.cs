@@ -20,6 +20,7 @@ public class EtapZakaza
     public string Status { get; set; } = "не начат";
 
     [ForeignKey("ZakazId")]
+    [System.Text.Json.Serialization.JsonIgnore]
     public Zakaz Zakaz { get; set; } = null!;
 
     [ForeignKey("EtapId")]

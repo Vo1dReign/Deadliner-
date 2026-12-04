@@ -2,20 +2,13 @@ using System.Security.Cryptography;
 
 namespace Deadliner.API.Services;
 
-/// <summary>
-/// Криптографический сервис для безопасного хэширования и проверки паролей (PBKDF2-HMAC-SHA256)
-/// </summary>
 public class PasswordHasherService
 {
-    private const int SaltSize = 16; // 128 bit
-    private const int KeySize = 32;  // 256 bit
+    private const int SaltSize = 16;
+    private const int KeySize = 32;
     private const int Iterations = 100_000;
 
-    /// <summary>
-    /// Создает криптостойкий хэш пароля с уникальной солью
-    /// Формат: PBKDF2$100000$saltBase64$hashBase64
-    /// </summary>
-    public string HashPassword(string password)
+        public string HashPassword(string password)
     {
         if (string.IsNullOrEmpty(password))
             throw new ArgumentException("Пароль не может быть пустым", nameof(password));
@@ -31,15 +24,7 @@ public class PasswordHasherService
         return $"PBKDF2${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
     }
 
-    /// <summary>
-    /// Проверяет совпадение пароля с сохраненным хэшем.
-    /// Поддерживает безопасный переход со старых открытых паролей (legacy).
-    /// </summary>
-    /// <returns>
-    /// IsValid: верен ли пароль;
-    /// NeedsRehash: нужно ли обновить пароль в базе на новый PBKDF2 хэш.
-    /// </returns>
-    public (bool IsValid, bool NeedsRehash) VerifyPassword(string providedPassword, string storedHashOrPlain)
+        public (bool IsValid, bool NeedsRehash) VerifyPassword(string providedPassword, string storedHashOrPlain)
     {
         if (string.IsNullOrEmpty(providedPassword) || string.IsNullOrEmpty(storedHashOrPlain))
             return (false, false);
@@ -47,7 +32,6 @@ public class PasswordHasherService
         string stored = storedHashOrPlain.Trim();
         string provided = providedPassword.Trim();
 
-        // 1. Проверка формата PBKDF2
         if (stored.StartsWith("PBKDF2$"))
         {
             var parts = stored.Split('$');
@@ -71,11 +55,8 @@ public class PasswordHasherService
             return (matches, false);
         }
 
-        // 2. Обратная совместимость для старых открытых паролей (legacy plaintext)
-        // Если в базе лежит старый незахэшированный пароль (например 'admin123')
         if (provided == stored)
         {
-            // Пароль верный, но требует немедленного перехэширования в БД!
             return (true, true);
         }
 

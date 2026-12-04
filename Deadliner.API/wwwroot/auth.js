@@ -58,8 +58,7 @@ function requireAdmin() {
 function applyRoleRules(user) {
     if (!user) return;
     const isAdmin = user.rol === 'Администратор' || user.idRoli === 1;
-    // В мебельной компании менеджером проекта может быть любой сотрудник офиса (дизайнер, конструктор, бухгалтер, логист, начальник, админ).
-    // Только непосредственные рабочие цеха (Сотрудник цеха, idRoli === 3) не имеют доступа к созданию заказов и офисным инструментам.
+
     const isOffice = user.rol !== 'Сотрудник цеха' && user.idRoli !== 3;
 
     document.querySelectorAll('.admin-only').forEach(el => {
@@ -77,10 +76,6 @@ function logout() {
     localStorage.removeItem('user');
     window.location.href = 'login.html';
 }
-
-/* ==============================================================================
-   ГЛОБАЛЬНАЯ СИСТЕМА УВЕДОМЛЕНИЙ (TOASTS) И ДИАЛОГОВ (CONFIRM)
-   ============================================================================== */
 
 function getToastContainer() {
     let container = document.getElementById('toastContainer');
@@ -125,7 +120,6 @@ function showToast(message, type = 'success', title = null) {
 
     container.appendChild(toast);
 
-    // Автоматическое исчезновение через 3.8 секунды
     setTimeout(() => {
         toast.classList.add('hide');
         setTimeout(() => toast.remove(), 250);
@@ -144,7 +138,7 @@ function showConfirm(title, message, options = {}) {
 
         const confirmText = options.confirmText || 'Подтвердить';
         const cancelText = options.cancelText || 'Отмена';
-        const isDanger = options.isDanger !== false; // по умолчанию красная кнопка
+        const isDanger = options.isDanger !== false; 
         const isInfo = options.isInfo === true;
 
         const headerClass = isInfo ? 'custom-confirm-header info' : 'custom-confirm-header';
@@ -185,14 +179,10 @@ function showConfirm(title, message, options = {}) {
     });
 }
 
-// Глобальный предохранитель: если где-то вызовется системный alert, он станет стильным тостом
 window.alert = function(msg) {
     showToast(msg, 'info', 'Уведомление');
 };
 
-// ==========================================================================
-// ОФИЦИАЛЬНЫЙ ГРАФИЧЕСКИЙ ЗНАК БЕЛОРУССКОГО РУБЛЯ (НАЦБАНК РБ, БУКВА "Б")
-// ==========================================================================
 const BEL_RUBLE_SVG = `<svg class="bel-ruble-icon" viewBox="0 0 2.65 2.65" width="1em" height="1em" aria-label="Белорусский рубль" role="img"><path d="m.540018-.00017v1.76423h-.428397v.24908h.428397v.63252h1.03611c.28397 0 .48463-.03667.60255-.11007s.20665-.16768.26561-.28318c.06017-.11671.08992-.24213.08992-.37569 0-.16364-.04151-.30671-.12454-.42943-.08302-.12392-.19339-.2082-.33176-.2527-.13717-.0445-.32261-.06666-.55604-.06666h-.631486v-.81597h1.36633v-.31213h-1.71669zm.350366 1.42937h.467156c.23223 0 .39673.01207.49299.03617.09626.02406.17116.07285.22531.14625.05415.07339.08113.1649.08113.2744 0 .154-.04705.26923-.14211.34623-.09385.07701-.23535.11576-.42426.11576h-.700216v-.33487h.621156v-.24908h-.621156v-.33486z" fill="currentColor"/></svg>`;
 
 function formatByn(amount) {

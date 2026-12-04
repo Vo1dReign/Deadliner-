@@ -2,11 +2,9 @@ let isPhoneVerified = false;
 let smsCooldownSeconds = 0;
 let cooldownInterval = null;
 
-// Автоматическая маска для белорусского номера телефона
 function formatPhoneInput(input) {
     let val = input.value.replace(/\D/g, '');
-    
-    // Если начали вводить с 80...
+
     if (val.startsWith('80') && val.length > 2) {
         val = '375' + val.substring(2);
     } else if (val.startsWith('8')) {
@@ -17,7 +15,6 @@ function formatPhoneInput(input) {
         val = '375' + val;
     }
 
-    // Ограничиваем 12 цифрами (375 + 9 цифр)
     val = val.substring(0, 12);
 
     let formatted = '+375';
@@ -37,7 +34,6 @@ function formatPhoneInput(input) {
     input.value = formatted;
 }
 
-// Запрос отправки SMS-кода
 async function requestSmsCode() {
     const phoneInput = document.getElementById('telefon');
     const rawPhone = phoneInput.value.trim();
@@ -64,11 +60,9 @@ async function requestSmsCode() {
             document.getElementById('otpBox').classList.add('active');
             document.getElementById('verificationCode').focus();
 
-            // Показываем toast с кодом для демонстрации/тестирования
             const demoInfo = data.testCode ? ` (Код для теста: ${data.testCode})` : '';
             showToast(`${data.message}${demoInfo}`, 'success', 'SMS-код отправлен');
 
-            // Запускаем 30-секундный таймер повторной отправки
             startSmsCooldown(30);
         } else {
             showToast(data.message || 'Ошибка отправки кода', 'error', 'Ошибка');
@@ -82,7 +76,6 @@ async function requestSmsCode() {
     }
 }
 
-// Обратный отсчёт до возможности повторной отправки
 function startSmsCooldown(seconds) {
     smsCooldownSeconds = seconds;
     const btn = document.getElementById('btnSendSms');
@@ -104,7 +97,6 @@ function startSmsCooldown(seconds) {
     }, 1000);
 }
 
-// Подтверждение SMS-кода
 async function confirmSmsCode() {
     const rawPhone = document.getElementById('telefon').value.trim();
     const code = document.getElementById('verificationCode').value.trim();
@@ -138,7 +130,6 @@ async function confirmSmsCode() {
     }
 }
 
-// Завершение регистрации
 async function registerUser() {
     const fio = document.getElementById('fio').value.trim();
     const telefon = document.getElementById('telefon').value.trim();
@@ -157,7 +148,6 @@ async function registerUser() {
         return;
     }
 
-    // Если телефон введён, проверяем, подтверждён ли он кодом
     if (telefon && !isPhoneVerified) {
         showToast('Пожалуйста, подтвердите номер телефона кодом из SMS!', 'warning', 'Верификация');
         return;

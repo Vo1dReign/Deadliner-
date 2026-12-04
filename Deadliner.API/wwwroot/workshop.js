@@ -7,7 +7,7 @@ let idleTimer = null;
 document.addEventListener('DOMContentLoaded', () => {
     const user = showUserInfo();
     applyRoleRules(user);
-    
+
     updateClock();
     loadWorkshop();
 
@@ -119,11 +119,10 @@ function toggleSound() {
     }
 } 
 
-
 function playAlertBeep() {
     try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        
+
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
 

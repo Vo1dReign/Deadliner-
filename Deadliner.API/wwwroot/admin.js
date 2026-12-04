@@ -7,19 +7,16 @@ let allClients = [];
 let allAudit = [];
 
 document.addEventListener('DOMContentLoaded', async () => {
-    // 1. Проверка прав главного администратора
     const currentUser = requireAdmin();
     if (!currentUser) return;
 
     showUserInfo();
     applyRoleRules(currentUser);
 
-    // 2. Первичная загрузка ролей и сводных данных
     await loadRoles();
     await loadAdminDashboard();
 });
 
-// Переключение между 4 панелями полного контроля
 function switchAdminTab(tabName, tabBtn) {
     document.querySelectorAll('.admin-nav-tab').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.admin-section').forEach(s => s.classList.remove('active'));
@@ -32,7 +29,6 @@ function switchAdminTab(tabName, tabBtn) {
     else if (tabName === 'system') document.getElementById('sectionSystem').classList.add('active');
 }
 
-// Загрузка всех ролей
 async function loadRoles() {
     try {
         const res = await fetch(`${API}/sotrudniki/roli`);
@@ -68,7 +64,6 @@ function populateRoleDropdown(roles) {
     });
 }
 
-// Глобальная загрузка данных всей системы
 async function loadAdminDashboard() {
     try {
         const [usersRes, ordersRes, clientsRes, auditRes] = await Promise.all([
@@ -105,9 +100,6 @@ async function loadAdminDashboard() {
     }
 }
 
-/* ==============================================================================
-   РАЗДЕЛ 1: ПОЛЬЗОВАТЕЛИ И РОЛИ
-   ============================================================================== */
 function renderUsersTable(users) {
     const tbody = document.getElementById('usersTable');
     const currentLoggedUser = JSON.parse(localStorage.getItem('user'));
@@ -339,9 +331,6 @@ async function updateUser(event) {
     }
 }
 
-/* ==============================================================================
-   РАЗДЕЛ 2: ГЛОБАЛЬНЫЙ КОНТРОЛЬ ЗАКАЗОВ
-   ============================================================================== */
 function renderAdminOrdersTable(orders) {
     const tbody = document.getElementById('adminOrdersTable');
     tbody.innerHTML = '';
@@ -427,9 +416,6 @@ function filterAdminOrders() {
     renderAdminOrdersTable(filtered);
 }
 
-/* ==============================================================================
-   РАЗДЕЛ 3: ВСЕ ЗАКАЗЧИКИ
-   ============================================================================== */
 function renderAdminClientsTable(clients) {
     const tbody = document.getElementById('adminClientsTable');
     tbody.innerHTML = '';
@@ -543,9 +529,6 @@ function filterAdminClients() {
     renderAdminClientsTable(filtered);
 }
 
-/* ==============================================================================
-   РАЗДЕЛ 4: СИСТЕМНЫЙ АУДИТ
-   ============================================================================== */
 function renderAdminAuditTable(logs) {
     const tbody = document.getElementById('adminAuditTable');
     tbody.innerHTML = '';

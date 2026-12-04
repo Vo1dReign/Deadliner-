@@ -25,7 +25,6 @@
             font-family: 'JetBrains Mono', monospace;
         }
 
-        /* Верхняя панель управления (для экрана) */
         .controls-bar {
             width: 100%;
             max-width: 860px;
@@ -106,7 +105,6 @@
             letter-spacing: 0.02em;
         }
 
-        /* Печатный лист А4 */
         .page {
             width: 100%;
             max-width: 860px;
@@ -117,7 +115,6 @@
             position: relative;
         }
 
-        /* Шапка документа */
         .sheet-header {
             display: flex;
             justify-content: space-between;
@@ -182,7 +179,6 @@
             letter-spacing: -0.4px;
         }
 
-        /* Карточка реквизитов */
         .meta-card {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
@@ -219,7 +215,6 @@
             text-align: right;
         }
 
-        /* Заголовки разделов */
         .section-heading {
             font-size: 13px;
             font-weight: 800;
@@ -231,7 +226,6 @@
             margin: 24px 0 12px 0;
         }
 
-        /* Таблицы */
         table {
             width: 100%;
             border-collapse: collapse;
@@ -262,7 +256,6 @@
             background: #fafafa;
         }
 
-        /* Блок подписей */
         .signatures-box {
             margin-top: 38px;
             padding-top: 22px;
@@ -291,7 +284,6 @@
             text-align: center;
         }
 
-        /* Футер документа */
         .sheet-footer {
             margin-top: 28px;
             text-align: center;
@@ -301,9 +293,6 @@
             padding-top: 10px;
         }
 
-        /* ==========================================================================
-           ПЕЧАТЬ НА БУМАГЕ (A4)
-           ========================================================================== */
         @media print {
             body {
                 background: #ffffff !important;
@@ -344,7 +333,6 @@
 </head>
 <body>
 
-    <!-- ПАНЕЛЬ УПРАВЛЕНИЯ ПЕЧАТЬЮ (ТОЛЬКО НА ЭКРАНЕ) -->
     <div class="controls-bar">
         <div class="controls-left">
             <a href="index.html" class="btn-modern-back" title="Вернуться к реестру заказов">
@@ -368,12 +356,11 @@
         </div>
     </div>
 
-    <!-- ФИЗИЧЕСКИЙ ЛИСТ ДОКУМЕНТА -->
     <div class="page">
-        <!-- Шапка наряда -->
+
         <div class="sheet-header">
             <div class="sheet-brand">
-                <img src="logo.png" alt="МикМебель" style="height: 46px; max-width: 140px; object-fit: contain;">
+                <img src="logo.png?v=4.0.0" alt="МикМебель" style="height: 46px; max-width: 140px; object-fit: contain;">
                 <div>
                     <div class="sheet-company">Производственное предприятие «МикМебель»</div>
                     <div class="sheet-sub">Изготовление корпусной мебели на заказ • Участок раскроя и сборки</div>
@@ -386,7 +373,6 @@
             </div>
         </div>
 
-        <!-- Реквизиты заказа -->
         <div class="meta-card">
             <div>
                 <div class="meta-row">
@@ -426,7 +412,6 @@
             </div>
         </div>
 
-        <!-- Раздел 1: Спецификация -->
         <div class="section-heading">1. Спецификация мебельных изделий заказа</div>
         <table>
             <thead>
@@ -442,7 +427,6 @@
             </tbody>
         </table>
 
-        <!-- Раздел 2: Маршрут -->
         <div class="section-heading">2. Технологический маршрут и этапы производства</div>
         <table>
             <thead>
@@ -459,7 +443,6 @@
             </tbody>
         </table>
 
-        <!-- Подписи сторон -->
         <div class="signatures-box">
             <div class="sig-col">
                 <div class="sig-title">Заказчик (согласовано):</div>

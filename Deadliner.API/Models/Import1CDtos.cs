@@ -1,8 +1,5 @@
 namespace Deadliner.API.Models;
 
-/// <summary>
-/// Элемент предпросмотра строки заказа из 1С (Excel)
-/// </summary>
 public class Import1CPreviewItemDto
 {
     public int RowIndex { get; set; }
@@ -12,14 +9,21 @@ public class Import1CPreviewItemDto
     public int? ExistingClientId { get; set; }
     public DateOnly OrderDate { get; set; }
     public DateOnly PlanShipDate { get; set; }
+    public DateOnly? FactShipDate { get; set; }
     public decimal Amount { get; set; }
+    public decimal PaidAmount { get; set; }
     public string Currency { get; set; } = "BYN";
     public string? Author { get; set; }
     public string? Address { get; set; }
+    public string? Phone { get; set; }
     public string? Comment { get; set; }
     public string? Contract { get; set; }
     public string? ProductName { get; set; }
+    public string? QuantityOrMount { get; set; }
     public bool HasExplicitShipDate { get; set; }
+    public List<string> RequiredStages { get; set; } = new();
+    public Dictionary<string, string> StageStatuses { get; set; } = new();
+    public string? SheetName { get; set; }
     public bool Selected { get; set; } = true;
 }
 

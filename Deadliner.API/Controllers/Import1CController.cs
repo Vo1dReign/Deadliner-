@@ -15,11 +15,12 @@ public class Import1CController : ControllerBase
         _importService = importService;
     }
 
-    /// <summary>
-    /// Предпросмотр содержимого выгрузки из 1С перед импортом
-    /// </summary>
-    [HttpPost("preview")]
-    public async Task<ActionResult<List<Import1CPreviewItemDto>>> Preview([FromForm] IFormFile? file, [FromQuery] int defaultProdDays = 14)
+        [HttpPost("preview")]
+    public async Task<ActionResult<List<Import1CPreviewItemDto>>> Preview(
+        [FromForm] IFormFile? file,
+        [FromQuery] int defaultProdDays = 14,
+        [FromQuery] string? password = null,
+        [FromQuery] string? sheetName = null)
     {
         if (file == null || file.Length == 0)
         {
@@ -35,19 +36,16 @@ public class Import1CController : ControllerBase
         try
         {
             using var stream = file.OpenReadStream();
-            var preview = await _importService.ParseExcelPreviewAsync(stream, defaultProdDays);
+            var preview = await _importService.ParseExcelPreviewAsync(stream, defaultProdDays, password, sheetName);
             return Ok(preview);
         }
         catch (Exception ex)
         {
-            return StatusCode(500, new { message = $"Ошибка обработки файла 1С: {ex.Message}" });
+            return StatusCode(500, new { message = $"Ошибка обработки файла: {ex.Message}" });
         }
     }
 
-    /// <summary>
-    /// Подтверждение и массовый импорт выбранных заказов из 1С в систему DeadLiner
-    /// </summary>
-    [HttpPost("confirm")]
+        [HttpPost("confirm")]
     public async Task<ActionResult<Import1CResultDto>> Confirm([FromBody] Import1CConfirmRequest req)
     {
         if (req == null || req.Items == null || req.Items.Count == 0)

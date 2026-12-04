@@ -15,7 +15,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function loadOrderData() {
     try {
-
         const resOrder = await fetch(`${API}/zakazy/${zakazId}`);
         if (!resOrder.ok) throw new Error('Ошибка загрузки данных заказа');
         const order = await resOrder.json();

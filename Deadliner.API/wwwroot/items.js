@@ -1,4 +1,3 @@
-
 const params = new URLSearchParams(window.location.search);
 const zakazId = parseInt(params.get('zakazId'));
 

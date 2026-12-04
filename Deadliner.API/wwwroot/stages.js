@@ -62,7 +62,7 @@ async function loadStages() {
         }
 
         if (!stagesRes.ok) throw new Error('Ошибка загрузки этапов');
-        
+
         currentStages = await stagesRes.json();
 
         const progressBox = document.getElementById('progressBox');
@@ -140,7 +140,6 @@ function renderTable(stages) {
         const isRoleMatch = !item.idSotrudnika && (!item.etap?.idRoliOtvetstvennogo || item.etap?.idRoliOtvetstvennogo === user.idRoli);
         const canComplete = isSupervisor || isDirectAssignee || isRoleMatch;
 
-        // Расчет соблюдения мини-дедлайна
         let deadlineBadge = `<span class="mono">${formatDateDisplay(item.planData)}</span>`;
         if (isDone) {
             const planD = new Date(item.planData);
@@ -204,7 +203,6 @@ function renderTable(stages) {
     });
 }
 
-// Завершение этапа
 async function completeStage(stageId, stageName) {
     const user = JSON.parse(localStorage.getItem('user'));
     if (!user) {
@@ -239,7 +237,6 @@ async function completeStage(stageId, stageName) {
     }
 }
 
-// Удаление этапа из маршрута заказа
 async function deleteStageFromOrder(stageId, stageName) {
     const user = JSON.parse(localStorage.getItem('user'));
     const confirmed = await showConfirm(
@@ -266,15 +263,10 @@ async function deleteStageFromOrder(stageId, stageName) {
     }
 }
 
-// ==========================================================================
-// МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ ЭТАПА В МАРШРУТ (ПОЛНОСТЬЮ РУЧНОЕ СОСТАВЛЕНИЕ)
-// ==========================================================================
-
 function openAddStageModal() {
     const nameInput = document.getElementById('inputStageName');
     nameInput.value = '';
 
-    // Заполняем подсказки истории названий в datalist (если есть)
     const datalist = document.getElementById('stagesHistoryList');
     datalist.innerHTML = '';
     const uniqueNames = [...new Set(allCatalogStages.map(s => s.nazvanie).filter(Boolean))];
@@ -284,7 +276,6 @@ function openAddStageModal() {
         datalist.appendChild(opt);
     });
 
-    // Дефолтная дата дедлайна
     const planDateInput = document.getElementById('inputStagePlanDate');
     if (currentOrder && currentOrder.planDataOtgruzki) {
         planDateInput.value = currentOrder.planDataOtgruzki;
@@ -369,7 +360,7 @@ async function saveNewOrderStage(event) {
         if (res.ok) {
             showToast(`Этап «${stageNameVal}» успешно добавлен в маршрут заказа!`, 'success');
             closeAddStageModal();
-            loadCatalogStages(); // обновляем справочник
+            loadCatalogStages(); 
             loadStages();
         } else {
             const errData = await res.json().catch(() => ({}));
@@ -379,10 +370,6 @@ async function saveNewOrderStage(event) {
         showToast('Ошибка связи с сервером', 'error');
     }
 }
-
-// ==========================================================================
-// МОДАЛЬНОЕ ОКНО НАЗНАЧЕНИЯ ИСПОЛНИТЕЛЯ И МИНИ-ДЕДЛАЙНА
-// ==========================================================================
 
 function openAssignModal(stageId) {
     const stage = currentStages.find(s => s.id === stageId);

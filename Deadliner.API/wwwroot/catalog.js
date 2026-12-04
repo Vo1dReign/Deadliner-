@@ -1,14 +1,12 @@
 ﻿const API = '/api';
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Проверка прав и пользователя
     const user = showUserInfo();
     applyRoleRules(user);
 
     loadCatalog();
 });
 
-// Загрузка всех этапов из справочника
 async function loadCatalog() {
     const tbody = document.getElementById('catalogTable');
     try {
@@ -87,7 +85,6 @@ async function addStage(event) {
     }
 }
 
-// Удаление этапа
 async function deleteStage(id) {
     const confirmed = await showConfirm(
         'Удаление этапа',

@@ -14,7 +14,7 @@ public class LoginController : ControllerBase
     private readonly PhoneVerificationService _phoneService;
 
     public LoginController(
-        DeadlinerContext db, 
+        DeadlinerContext db,
         PasswordHasherService hasher,
         PhoneVerificationService phoneService)
     {
@@ -34,14 +34,12 @@ public class LoginController : ControllerBase
         var loginInput = req.Login.Trim();
         var parolInput = req.Parol.Trim();
 
-        // Нормализация номера телефона, если пользователь вводит телефон вместо логина
         var normalizedPhone = _phoneService.NormalizePhone(loginInput);
         var cleanDigits = new string(loginInput.Where(char.IsDigit).ToArray());
 
-        // Ищем сотрудника по совпадению логина или номера телефона
         var sotrudnik = await _db.Sotrudniki
             .Include(s => s.Rol)
-            .FirstOrDefaultAsync(s => 
+            .FirstOrDefaultAsync(s =>
                 s.Login.ToLower() == loginInput.ToLower() ||
                 (normalizedPhone != null && s.Telefon != null && s.Telefon == normalizedPhone) ||
                 (s.Telefon != null && s.Telefon == loginInput) ||
@@ -50,12 +48,10 @@ public class LoginController : ControllerBase
         if (sotrudnik == null)
             return Unauthorized(new { message = "Неверный логин или пароль" });
 
-        // Проверка пароля через криптографический PBKDF2 хэшер
         var (isValid, needsRehash) = _hasher.VerifyPassword(parolInput, sotrudnik.Parol);
         if (!isValid)
             return Unauthorized(new { message = "Неверный логин или пароль" });
 
-        // Бесшовный перехэш: если пароль хранился в открытом виде (legacy), хэшируем его прямо сейчас!
         if (needsRehash)
         {
             sotrudnik.Parol = _hasher.HashPassword(parolInput);

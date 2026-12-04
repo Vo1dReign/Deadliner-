@@ -1,13 +1,15 @@
 namespace Deadliner.API.Models;
 
-/// <summary>
-/// Заказ — основная сущность системы
-/// </summary>
 public class Zakaz
 {
     public int Id { get; set; }
 
-    // Внешние ключи
+    public string? NomerZakaza { get; set; }
+
+    public string? NomerDogovora { get; set; }
+
+    public string? MontazhSbor { get; set; }
+
     public int IdKlienta { get; set; }
     public int IdMenedzhera { get; set; }
 
@@ -17,16 +19,13 @@ public class Zakaz
 
     public DateOnly PlanDataOtgruzki { get; set; }
 
-    // null = ещё не отгружен
     public DateOnly? FactDataOtgruzki { get; set; }
 
-    // "в работе", "просрочен", "завершён"
     public string Status { get; set; } = "в работе";
 
-    // Навигационные свойства
     [System.ComponentModel.DataAnnotations.Schema.ForeignKey("IdKlienta")]
     public Klient? Klient { get; set; }
-    
+
     [System.ComponentModel.DataAnnotations.Schema.ForeignKey("IdMenedzhera")]
     public Sotrudnik? Menedzher { get; set; }
 

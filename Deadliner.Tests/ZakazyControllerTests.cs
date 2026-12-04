@@ -8,9 +8,6 @@ using Xunit;
 
 namespace Deadliner.Tests;
 
-/// <summary>
-/// Интеграционные тесты ZakazyController с использованием изолированной InMemory базы данных (День 20 УП РСПО)
-/// </summary>
 public class ZakazyControllerTests
 {
     private DeadlinerContext CreateInMemoryContext()
@@ -21,7 +18,6 @@ public class ZakazyControllerTests
 
         var context = new DeadlinerContext(options);
 
-        // Наполнение тестовыми начальными данными
         context.Klienty.Add(new Klient
         {
             Id = 1,
@@ -62,7 +58,6 @@ public class ZakazyControllerTests
         var context = CreateInMemoryContext();
         var controller = CreateController(context);
 
-        // Добавляем тестовый заказ
         context.Zakazy.Add(new Zakaz
         {
             IdKlienta = 1,
@@ -137,7 +132,6 @@ public class ZakazyControllerTests
         Assert.True(createdOrder.Id > 0);
         Assert.Equal("в работе", createdOrder.Status);
 
-        // Проверяем наличие записи в базе
         var inDb = await context.Zakazy.FindAsync(createdOrder.Id);
         Assert.NotNull(inDb);
     }
@@ -150,7 +144,7 @@ public class ZakazyControllerTests
 
         var invalidOrder = new Zakaz
         {
-            IdKlienta = 0, // Заказчик не выбран
+            IdKlienta = 0,
             PlanDataOtgruzki = DateOnly.FromDateTime(DateTime.Today.AddDays(5))
         };
 
@@ -169,7 +163,7 @@ public class ZakazyControllerTests
         {
             IdKlienta = 1,
             DataPriema = DateOnly.FromDateTime(DateTime.Today),
-            PlanDataOtgruzki = DateOnly.FromDateTime(DateTime.Today.AddDays(-3)) // Отгрузка раньше приёма!
+            PlanDataOtgruzki = DateOnly.FromDateTime(DateTime.Today.AddDays(-3))
         };
 
         var actionResult = await controller.Create(invalidOrder);

@@ -11,9 +11,6 @@ using Xunit;
 
 namespace Deadliner.Tests;
 
-/// <summary>
-/// Интеграционные тесты LoginController с проверкой PBKDF2 шифрования и авторизации по логину/телефону
-/// </summary>
 public class LoginControllerTests
 {
     private readonly PasswordHasherService _hasher = new();
@@ -37,7 +34,6 @@ public class LoginControllerTests
         var adminRole = new Rol { Id = 1, Nazvanie = "Администратор" };
         context.Roli.Add(adminRole);
 
-        // Добавляем администратора с PBKDF2 хэшированным паролем
         context.Sotrudniki.Add(new Sotrudnik
         {
             Id = 1,
@@ -49,13 +45,12 @@ public class LoginControllerTests
             Rol = adminRole
         });
 
-        // Добавляем сотрудника со старым открытым паролем (legacy plaintext) для теста авто-миграции
         context.Sotrudniki.Add(new Sotrudnik
         {
             Id = 2,
             Fio = "Тестовый Мастер",
             Login = "master",
-            Parol = "masterpass1", // Plaintext
+            Parol = "masterpass1",
             Telefon = "+375445556677",
             IdRoli = 1,
             Rol = adminRole
@@ -101,7 +96,6 @@ public class LoginControllerTests
         var context = CreateInMemoryContext();
         var controller = new LoginController(context, _hasher, _phoneService);
 
-        // Пользователь вводит телефон в формате +375 (29) 609-35-12 вместо логина
         var req = new LoginRequest { Login = "+375 (29) 609-35-12", Parol = "admin123" };
         var result = await controller.Login(req);
 
@@ -131,14 +125,12 @@ public class LoginControllerTests
         var context = CreateInMemoryContext();
         var controller = new LoginController(context, _hasher, _phoneService);
 
-        // Вход пользователя с открытым паролем
         var req = new LoginRequest { Login = "master", Parol = "masterpass1" };
         var result = await controller.Login(req);
 
         var okResult = Assert.IsType<OkObjectResult>(result);
         Assert.NotNull(okResult.Value);
 
-        // Проверяем, что в БД пароль был автоматически перехэширован в PBKDF2
         var updatedUser = await context.Sotrudniki.FindAsync(2);
         Assert.NotNull(updatedUser);
         Assert.StartsWith("PBKDF2$100000$", updatedUser.Parol);

@@ -1,4 +1,4 @@
-﻿const API = '/api';
+const API = '/api';
 
 const urlParams = new URLSearchParams(window.location.search);
 const editId = urlParams.get('id');
@@ -40,8 +40,6 @@ async function loadManager() {
     const select = document.getElementById('managerId');
     select.innerHTML = '<option value="">Выберите сотрудника офиса...</option>';
 
-    // Менеджером проекта может быть любой сотрудник офиса (дизайнер, конструктор, бухгалтер, логист, начальник, админ)
-    // Рабочие цеха (Сотрудник цеха, idRoli === 3) не могут быть менеджерами проектов
     const officeStaff = staff.filter(s => s.idRoli !== 3 && s.rol?.nazvanie !== 'Сотрудник цеха');
 
     officeStaff.forEach(s => {
@@ -70,13 +68,23 @@ async function initEditMode(id) {
     document.getElementById('statusGroup').style.display = 'block';
     document.getElementById('noteGroup').style.display = 'block';
 
+    const subnav = document.getElementById('orderSubnav');
+    if (subnav) {
+        subnav.style.display = 'flex';
+        const linkItems = document.getElementById('linkOrderItems');
+        const linkStages = document.getElementById('linkOrderStages');
+        const linkAudit = document.getElementById('linkOrderAudit');
+        if (linkItems) linkItems.href = `items.html?zakazId=${id}`;
+        if (linkStages) linkStages.href = `stages.html?zakazId=${id}`;
+        if (linkAudit) linkAudit.href = `audit.html?zakazId=${id}`;
+    }
+
     try {
         const res = await fetch(`${API}/zakazy/${id}`);
         if (!res.ok) throw new Error('Заказ не найден');
 
         const order = await res.json();
 
-        // Проверка прав: редактировать заказ может только назначенный менеджер проекта этого заказа или администратор
         const user = JSON.parse(localStorage.getItem('user'));
         const isSupervisor = user && (user.idRoli === 1 || user.rol === 'Администратор' || (user.rol && user.rol.toLowerCase().includes('начальник')));
         const isProjectManager = user && (order.idMenedzhera === user.id);

@@ -17,7 +17,6 @@ async function doLogin() {
         return;
     }
 
-    // Блокировка кнопки на время выполнения запроса
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = 'Проверка учетных данных...';
@@ -48,14 +47,12 @@ async function doLogin() {
 
         const user = await res.json();
 
-        // Сохранение сессии пользователя в localStorage
         localStorage.setItem('user', JSON.stringify(user));
 
         if (submitBtn) {
             submitBtn.textContent = 'Успешно! Переход...';
         }
 
-        // Переадресация на главную страницу системы
         window.location.href = 'index.html';
     } catch (err) {
         console.error('Login error:', err);
@@ -78,7 +75,6 @@ function showError(text) {
     }
 }
 
-// Заполнение формы при клике на демо-аккаунт
 function fillCredentials(login, parol) {
     const loginInput = document.getElementById('login');
     const parolInput = document.getElementById('parol');

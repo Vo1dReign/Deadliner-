@@ -4,10 +4,6 @@ using Xunit;
 
 namespace Deadliner.Tests;
 
-/// <summary>
-/// Модульные тесты алгоритмов расчета сроков и порогов (День 20 УП РСПО)
-/// Сервис: DeadlineCalculatorService
-/// </summary>
 public class DeadlineCalculatorServiceTests
 {
     private readonly DeadlineCalculatorService _calculator = new();
@@ -22,7 +18,6 @@ public class DeadlineCalculatorServiceTests
     [Fact]
     public void Test_CalculateDaysLeft_NormalDate()
     {
-        // Плановая отгрузка через 10 дней от текущей даты
         var today = DateOnly.FromDateTime(DateTime.Today);
         var planDate = today.AddDays(10);
 
@@ -34,7 +29,6 @@ public class DeadlineCalculatorServiceTests
     [Fact]
     public void Test_CalculateDaysLeft_Today()
     {
-        // Граничное условие дедлайна «сегодня» (остаток 0 дней)
         var today = DateOnly.FromDateTime(DateTime.Today);
 
         int daysLeft = _calculator.GetDaysLeft(today);
@@ -45,7 +39,6 @@ public class DeadlineCalculatorServiceTests
     [Fact]
     public void Test_CalculateDaysLeft_Overdue()
     {
-        // Плановая отгрузка была 5 дней назад (просрочка)
         var today = DateOnly.FromDateTime(DateTime.Today);
         var planDate = today.AddDays(-5);
 
@@ -57,7 +50,6 @@ public class DeadlineCalculatorServiceTests
     [Fact]
     public void Test_CalculateThreshold_Green()
     {
-        // Запас 12 дней должен попасть в зеленую зону (порог от 8 дней)
         int daysLeft = 12;
 
         string color = _calculator.GetColor(daysLeft, _standardThresholds);
@@ -68,7 +60,6 @@ public class DeadlineCalculatorServiceTests
     [Fact]
     public void Test_CalculateThreshold_Yellow()
     {
-        // Запас 5 дней должен попасть в жёлтую зону внимания (3..7 дней)
         int daysLeft = 5;
 
         string color = _calculator.GetColor(daysLeft, _standardThresholds);
@@ -79,12 +70,10 @@ public class DeadlineCalculatorServiceTests
     [Fact]
     public void Test_CalculateThreshold_Red()
     {
-        // 1 день — критический срок (0..2 дня), красный статус
         int criticalDays = 1;
         string criticalColor = _calculator.GetColor(criticalDays, _standardThresholds);
         Assert.Equal("красный", criticalColor);
 
-        // Отрицательное число дней (просрочка) — безусловно красный статус
         int overdueDays = -4;
         string overdueColor = _calculator.GetColor(overdueDays, _standardThresholds);
         Assert.Equal("красный", overdueColor);

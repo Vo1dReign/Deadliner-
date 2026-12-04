@@ -14,7 +14,6 @@ public class Izdelie
     public int Kolichestvo { get; set; } = 1;
     public string? Harakteristiki { get; set; }
 
-    // Навигационное свойство
     [ForeignKey("ZakazId")]
     [JsonIgnore]
     public Zakaz? Zakaz { get; set; }

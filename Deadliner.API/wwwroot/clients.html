@@ -1,12 +1,12 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DeadLiner — Реестр заказчиков (клиентов)</title>
-    <link rel="stylesheet" href="style.css?v=3.3.0">
+    <link rel="stylesheet" href="style.css?v=4.0.0">
     <style>
-        /* Модальное окно создания заказчика */
+
         .modal-overlay {
             position: fixed;
             inset: 0;
@@ -66,14 +66,13 @@
             color: var(--text-main);
         }
     </style>
-    <script src="theme.js?v=3.4.0"></script>
+    <script src="theme.js?v=4.0.0"></script>
 </head>
 <body>
 
-    <!-- БОКОВОЕ МЕНЮ (SIDEBAR) -->
     <aside class="sidebar">
         <a href="index.html" class="sidebar-brand" title="DeadLiner MES">
-            <img src="logo.png" alt="МикМебель" class="sidebar-logo-img">
+            <img src="logo.png?v=4.0.0" alt="МикМебель" class="sidebar-logo-img">
         </a>
 
         <div class="sidebar-nav">
@@ -83,25 +82,25 @@
                     <li>
                         <a href="index.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-                            <span>Реестр заказов</span>
+                            <span>Заказы</span>
                         </a>
                     </li>
                     <li class="manager-only">
                         <a href="clients.html" class="nav-link active">
                             <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
-                            <span>Заказчики (клиенты)</span>
+                            <span>Клиенты</span>
                         </a>
                     </li>
                     <li>
                         <a href="workshop.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
-                            <span>Экран цеха</span>
+                            <span>Табло цеха</span>
                         </a>
                     </li>
                     <li class="manager-only">
                         <a href="catalog.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-                            <span>Справочник операций</span>
+                            <span>Операции цеха</span>
                         </a>
                     </li>
                 </ul>
@@ -113,31 +112,31 @@
                     <li>
                         <a href="reports.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-                            <span>Сводные отчёты</span>
+                            <span>Отчёты</span>
                         </a>
                     </li>
                 </ul>
             </div>
 
-            <div class="manager-only">
-                <div class="nav-group-label">Конфигурация</div>
+            <div>
+                <div class="nav-group-label">Управление</div>
                 <ul class="nav-list">
                     <li class="manager-only">
                         <a href="settings.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-                            <span>Пороги срочности</span>
+                            <span>Настройка сроков</span>
                         </a>
                     </li>
                     <li>
                         <a href="profile.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                            <span>Мой профиль</span>
+                            <span>Профиль</span>
                         </a>
                     </li>
                     <li class="admin-only">
                         <a href="admin.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 015 5v3a5 5 0 01-10 0V7a5 5 0 015-5zM4 22v-2a7 7 0 0114 0v2H4z"/><path d="M18 8l4 2-4 2"/></svg>
-                            <span>Администрирование</span>
+                            <span>Сотрудники</span>
                         </a>
                     </li>
                 </ul>
@@ -149,7 +148,6 @@
         </div>
     </aside>
 
-    <!-- ОСНОВНОЕ РАБОЧЕЕ ПРОСТРАНСТВО -->
     <div class="app-canvas">
         <header class="topbar">
             <div class="breadcrumbs">
@@ -173,7 +171,6 @@
                 </div>
             </div>
 
-            <!-- Панель поиска -->
             <div class="table-panel">
                 <div class="panel-toolbar">
                     <div class="search-box">
@@ -213,7 +210,6 @@
         </footer>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО СОЗДАНИЯ ЗАКАЗЧИКА -->
     <div class="modal-overlay" id="clientModal">
         <div class="modal-box">
             <div class="modal-header">
@@ -245,7 +241,6 @@
         </div>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО РЕДАКТИРОВАНИЯ ЗАКАЗЧИКА -->
     <div class="modal-overlay" id="editClientModal">
         <div class="modal-box">
             <div class="modal-header">

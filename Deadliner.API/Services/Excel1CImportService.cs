@@ -19,78 +19,236 @@ public class Excel1CImportService
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     }
 
-    /// <summary>
-    /// Парсинг загруженного файла Excel (.xls / .xlsx) и формирование предпросмотра
-    /// с интеллектуальным разделением документов, адресов и расчётом сроков
-    /// </summary>
-    public async Task<List<Import1CPreviewItemDto>> ParseExcelPreviewAsync(Stream fileStream, int defaultProdDays = 14)
+        public async Task<List<Import1CPreviewItemDto>> ParseExcelPreviewAsync(
+        Stream fileStream,
+        int defaultProdDays = 14,
+        string? password = null,
+        string? targetSheet = null)
     {
         var previewList = new List<Import1CPreviewItemDto>();
 
-        using var reader = ExcelReaderFactory.CreateReader(fileStream);
-        var dataSet = reader.AsDataSet();
+        using var memoryStream = new MemoryStream();
+        await fileStream.CopyToAsync(memoryStream);
+        memoryStream.Position = 0;
+
+        IExcelDataReader reader;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(password))
+            {
+                reader = ExcelReaderFactory.CreateReader(memoryStream, new ExcelReaderConfiguration { Password = password });
+            }
+            else
+            {
+                try
+                {
+                    reader = ExcelReaderFactory.CreateReader(memoryStream);
+                }
+                catch (ExcelDataReader.Exceptions.InvalidPasswordException)
+                {
+                    memoryStream.Position = 0;
+                    reader = ExcelReaderFactory.CreateReader(memoryStream, new ExcelReaderConfiguration { Password = "3573" });
+                }
+            }
+        }
+        catch (ExcelDataReader.Exceptions.InvalidPasswordException)
+        {
+            throw new InvalidOperationException("Файл защищён паролем. Пожалуйста, укажите правильный пароль к файлу.");
+        }
+
+        DataSet dataSet;
+        using (reader)
+        {
+            dataSet = reader.AsDataSet();
+        }
 
         if (dataSet.Tables.Count == 0)
             return previewList;
 
-        var table = dataSet.Tables[0];
+        DataTable table = dataSet.Tables[0];
+        if (!string.IsNullOrWhiteSpace(targetSheet) && dataSet.Tables.Contains(targetSheet))
+        {
+            table = dataSet.Tables[targetSheet]!;
+        }
+        else if (dataSet.Tables.Contains("26"))
+        {
+            table = dataSet.Tables["26"]!;
+        }
+        else if (dataSet.Tables.Contains("ГРАФИК"))
+        {
+            table = dataSet.Tables["ГРАФИК"]!;
+        }
+        else if (dataSet.Tables.Contains("закрыто"))
+        {
+            table = dataSet.Tables["закрыто"]!;
+        }
+        else
+        {
+            int maxRows = -1;
+            foreach (DataTable dt in dataSet.Tables)
+            {
+                if (dt.Rows.Count > maxRows)
+                {
+                    maxRows = dt.Rows.Count;
+                    table = dt;
+                }
+            }
+        }
+
         if (table.Rows.Count < 2)
             return previewList;
 
-        // 1. Поиск строки с заголовками колонок
         int headerRowIndex = -1;
         int colDocNum = -1;
         int colDate = -1;
         int colShipDate = -1;
+        int colFactShipDate = -1;
         int colClient = -1;
         int colContract = -1;
         int colCurrency = -1;
         int colAmount = -1;
+        int colPaid = -1;
         int colAuthor = -1;
         int colAddress = -1;
+        int colPhone = -1;
+        int colQty = -1;
         int colComment = -1;
 
-        for (int r = 0; r < Math.Min(15, table.Rows.Count); r++)
+        var stageColMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        for (int r = 0; r < Math.Min(12, table.Rows.Count); r++)
         {
             var row = table.Rows[r];
+            int matchedSignals = 0;
+
             for (int c = 0; c < table.Columns.Count; c++)
             {
                 string text = row[c]?.ToString()?.Trim().ToLowerInvariant() ?? "";
                 if (string.IsNullOrWhiteSpace(text)) continue;
 
-                if (text.Contains("контрагент") || text.Contains("покупатель") || text.Contains("клиент")) colClient = c;
-                
-                // Проверяем срок отгрузки до обычной даты
-                if (text.Contains("дата отгрузки") || text.Contains("срок отгрузки") || text.Contains("срок поставки") || 
-                    text.Contains("дата готовности") || text.Contains("план отгрузки") || text.Contains("дедлайн") || text.Contains("срок исполнения"))
+                if (text.Contains("контрагент") || text.Contains("покупатель") || text.Contains("клиент") || text.Contains("заказчик"))
+                {
+                    colClient = c;
+                    matchedSignals++;
+                }
+
+                if (text.Contains("дата отг") || text.Contains("отг-ки") || text == "отгрузка" || text.Contains("дата факт"))
+                {
+                    colFactShipDate = c;
+                    matchedSignals++;
+                }
+                else if (text.Contains("дата отгрузки") || text.Contains("срок отгрузки") || text.Contains("срок поставки") ||
+                    text.Contains("дата готовности") || text.Contains("план отгрузки") || text.Contains("дедлайн") || text == "срок")
                 {
                     colShipDate = c;
+                    matchedSignals++;
                 }
-                else if (text.Contains("дата") || text.Contains("дата документа") || text == "дата")
+                else if (text.Contains("дата пдо") || text == "в пдо")
                 {
-                    colDate = c;
+                }
+                else if (text == "дата" || text == "дата приёма" || text == "дата документа" || text == "дата заказа")
+                {
+                    if (colDate == -1)
+                    {
+                        colDate = c;
+                        matchedSignals++;
+                    }
                 }
 
-                if (text == "№" || text == "номер" || text.Contains("номер документа") || text.Contains("№ наряда")) colDocNum = c;
-                if (text.Contains("договор") || text.Contains("спецификация") || text.Contains("основание")) colContract = c;
+                if (text == "№" || text == "номер" || text.Contains("номер документа") || text.Contains("№ наряда") || text == "`")
+                {
+                    if (colDocNum == -1)
+                    {
+                        colDocNum = c;
+                        matchedSignals++;
+                    }
+                }
+
+                if (text == "заказ мик" || text.Contains("заказ мик"))
+                {
+                    colContract = c;
+                    matchedSignals++;
+                }
+                else if (colContract == -1 && (text.Contains("договор") || text.Contains("спецификация") || text.Contains("основание")))
+                {
+                    colContract = c;
+                    matchedSignals++;
+                }
+
                 if (text.Contains("валюта")) colCurrency = c;
-                if (text.Contains("сумма всего") || text == "сумма" || text.Contains("сумма с ндс") || text.Contains("всего")) colAmount = c;
+
+                if (text == "изготовление" || text.Contains("изготовлено") || text.Contains("сумма всего") ||
+                    text == "сумма" || text.Contains("сумма с ндс") || text.Contains("всего") || text.Contains("стоимость"))
+                {
+                    colAmount = c;
+                    matchedSignals++;
+                }
+
+                if (text == "оплата" || text.Contains("оплачено") || text.Contains("предоплата"))
+                {
+                    if (c > 10 || colPaid == -1)
+                    {
+                        colPaid = c;
+                    }
+                }
+
+                if (text.Contains("монтаж") || text.Contains("в сборе") || text.Contains("кол-во") || text.Contains("количество"))
+                {
+                    colQty = c;
+                }
+
                 if (text.Contains("автор") || text.Contains("менеджер") || text.Contains("ответственный")) colAuthor = c;
                 if (text.Contains("адрес") || text.Contains("пункт доставки") || text.Contains("место сборки") || text.Contains("объект")) colAddress = c;
+                if (text.Contains("телефон") || text.Contains("тел.") || text == "тел") colPhone = c;
                 if (text.Contains("комментарий") || text.Contains("примечание")) colComment = c;
+
+                MapStageColumn(text, c, stageColMap);
             }
 
-            if (colClient != -1 && (colDate != -1 || colAmount != -1))
+            if ((colDocNum != -1 || colClient != -1) && (colShipDate != -1 || colDate != -1 || stageColMap.Count > 0))
             {
                 headerRowIndex = r;
                 break;
             }
         }
 
-        if (headerRowIndex == -1 || colClient == -1)
-            throw new InvalidOperationException("Не удалось определить структуру файла 1С: колонка «Контрагент» не найдена.");
+        if (headerRowIndex == -1)
+        {
+            headerRowIndex = 0;
+            if (colDocNum == -1) colDocNum = 0;
+        }
 
-        // Загружаем существующих клиентов для сопоставления
+        bool isGrafikSheet = table.TableName.Equals("ГРАФИК", StringComparison.OrdinalIgnoreCase);
+
+        if (isGrafikSheet)
+        {
+            if (colDocNum == -1) colDocNum = 0;
+            if (colDate == -1) colDate = 1;
+            if (colContract == -1) colContract = 3;
+            if (colClient == -1) colClient = 4;
+            if (colQty == -1) colQty = 5;
+            if (colShipDate == -1) colShipDate = 6;
+            if (colAmount == -1) colAmount = 27;
+            if (colPaid == -1) colPaid = 29;
+            if (colAddress == -1) colAddress = 34;
+            if (colPhone == -1) colPhone = 35;
+            if (colAuthor == -1) colAuthor = 38;
+        }
+        else
+        {
+            if (colDocNum == -1) colDocNum = 0;
+            if (colDate == -1) colDate = 1;
+            if (colContract == -1) colContract = 3;
+            if (colClient == -1) colClient = 4;
+            if (colQty == -1) colQty = 5;
+            if (colShipDate == -1) colShipDate = 6;
+            if (colAmount == -1) colAmount = 21;
+            if (colPaid == -1) colPaid = 23;
+            if (colFactShipDate == -1) colFactShipDate = 26;
+            if (colAddress == -1) colAddress = 28;
+            if (colPhone == -1) colPhone = 29;
+        }
+
         var existingClients = await _context.Klienty.ToListAsync();
         var clientMap = new Dictionary<string, Klient>(StringComparer.OrdinalIgnoreCase);
         foreach (var k in existingClients)
@@ -101,96 +259,146 @@ public class Excel1CImportService
             }
         }
 
-        // Читаем строки с данными
         int previewRowCounter = 1;
         for (int r = headerRowIndex + 1; r < table.Rows.Count; r++)
         {
             var row = table.Rows[r];
 
-            string clientName = colClient != -1 ? row[colClient]?.ToString()?.Trim() ?? "" : "";
-            if (string.IsNullOrWhiteSpace(clientName))
+            string rawClient = colClient != -1 && colClient < table.Columns.Count ? row[colClient]?.ToString()?.Trim() ?? "" : "";
+            string docNum = colDocNum != -1 && colDocNum < table.Columns.Count ? row[colDocNum]?.ToString()?.Trim() ?? "" : "";
+            string contract = colContract != -1 && colContract < table.Columns.Count ? row[colContract]?.ToString()?.Trim() ?? "" : "";
+            string currency = colCurrency != -1 && colCurrency < table.Columns.Count ? row[colCurrency]?.ToString()?.Trim() ?? "BYN" : "BYN";
+            string author = colAuthor != -1 && colAuthor < table.Columns.Count ? row[colAuthor]?.ToString()?.Trim() ?? "" : "";
+            string comment = colComment != -1 && colComment < table.Columns.Count ? row[colComment]?.ToString()?.Trim() ?? "" : "";
+            string qtyStr = colQty != -1 && colQty < table.Columns.Count ? row[colQty]?.ToString()?.Trim() ?? "" : "";
+
+            if (string.IsNullOrWhiteSpace(rawClient) && string.IsNullOrWhiteSpace(docNum))
                 continue;
 
-            // Игнорируем строки итогов
-            if (clientName.StartsWith("итого", StringComparison.OrdinalIgnoreCase) || 
-                clientName.StartsWith("всего", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            string docNum = colDocNum != -1 ? row[colDocNum]?.ToString()?.Trim() ?? "" : "";
-            string contract = colContract != -1 ? row[colContract]?.ToString()?.Trim() ?? "" : "";
-            string currency = colCurrency != -1 ? row[colCurrency]?.ToString()?.Trim() ?? "BYN" : "BYN";
-            string author = colAuthor != -1 ? row[colAuthor]?.ToString()?.Trim() ?? "" : "";
-            string comment = colComment != -1 ? row[colComment]?.ToString()?.Trim() ?? "" : "";
-
-            // 1. Парсинг даты приёма (если нет — не страшно, ставим сегодняшнюю)
-            DateOnly? parsedOrderDate = null;
-            if (colDate != -1 && row[colDate] != null)
-            {
-                parsedOrderDate = TryParseDateOnly(row[colDate]);
-            }
-            DateOnly orderDate = parsedOrderDate ?? DateOnly.FromDateTime(DateTime.Today);
-
-            // 2. Определение срока отгрузки:
-            // а) Ищем в отдельной колонке файла 1С
-            DateOnly? explicitShipDate = null;
-            if (colShipDate != -1 && row[colShipDate] != null)
-            {
-                explicitShipDate = TryParseDateOnly(row[colShipDate]);
-            }
-
-            // б) Если нет колонки, ищем в тексте комментария (например "отгрузка до 25.10.2026")
-            if (explicitShipDate == null && !string.IsNullOrWhiteSpace(comment))
-            {
-                explicitShipDate = TryExtractDateFromText(comment);
-            }
-
-            // в) Если даты отгрузки нет в файле — это штатная ситуация: рассчитываем по производственному нормативу (+14 дн.)
-            bool hasExplicitShipDate = explicitShipDate.HasValue;
-            DateOnly planShipDate = explicitShipDate ?? orderDate.AddDays(Math.Max(3, defaultProdDays));
-
-            // 3. Парсинг суммы
-            decimal amount = 0;
-            if (colAmount != -1 && row[colAmount] != null)
-            {
-                amount = ParseDecimalAmount(row[colAmount]);
-            }
-
-            // 4. Определение реального адреса объекта:
-            // ВАЖНО: спецификации и договоры из contract НИКОГДА не считаем адресом!
             string? address = null;
-            if (colAddress != -1 && row[colAddress] != null)
+            if (colAddress != -1 && colAddress < table.Columns.Count && row[colAddress] != null)
             {
                 string colAddr = row[colAddress]?.ToString()?.Trim() ?? "";
                 if (!string.IsNullOrWhiteSpace(colAddr)) address = colAddr;
             }
 
-            if (string.IsNullOrWhiteSpace(address) && !string.IsNullOrWhiteSpace(comment))
+            string? phone = null;
+            if (colPhone != -1 && colPhone < table.Columns.Count && row[colPhone] != null)
             {
-                address = ExtractRealAddress(comment);
+                string colPh = row[colPhone]?.ToString()?.Trim() ?? "";
+                if (!string.IsNullOrWhiteSpace(colPh)) phone = colPh;
             }
 
-            // 5. Выделение названия изделия из спецификации/счета
-            string? productName = ExtractProductName(contract, comment);
+            var (cleanClientName, extractedProduct, isValidCustomer) = ExtractCustomerAndProduct(rawClient, docNum, address, phone);
+            if (!isValidCustomer || string.IsNullOrWhiteSpace(cleanClientName))
+            {
+                continue;
+            }
 
-            bool isExisting = clientMap.TryGetValue(clientName, out var matchedClient);
+            if (!string.IsNullOrWhiteSpace(extractedProduct))
+            {
+                comment = string.IsNullOrWhiteSpace(comment) ? extractedProduct : $"{comment}; {extractedProduct}";
+            }
+
+            DateOnly? parsedOrderDate = null;
+            if (colDate != -1 && colDate < table.Columns.Count && row[colDate] != null)
+            {
+                parsedOrderDate = TryParseDateOnly(row[colDate]);
+            }
+            DateOnly orderDate = parsedOrderDate ?? new DateOnly(2026, DateTime.Today.Month, DateTime.Today.Day);
+            if (orderDate.Year < 2026)
+            {
+                orderDate = new DateOnly(2026, orderDate.Month, Math.Min(orderDate.Day, DateTime.DaysInMonth(2026, orderDate.Month)));
+            }
+
+            DateOnly? explicitShipDate = null;
+            if (colShipDate != -1 && colShipDate < table.Columns.Count && row[colShipDate] != null)
+            {
+                explicitShipDate = TryParseDateOnly(row[colShipDate]);
+            }
+
+            if (explicitShipDate == null && !string.IsNullOrWhiteSpace(comment))
+            {
+                explicitShipDate = TryExtractDateFromText(comment);
+            }
+
+            bool hasExplicitShipDate = explicitShipDate.HasValue;
+            DateOnly planShipDate = explicitShipDate ?? orderDate.AddDays(Math.Max(3, defaultProdDays));
+            if (planShipDate.Year < 2026)
+            {
+                planShipDate = new DateOnly(2026, planShipDate.Month, Math.Min(planShipDate.Day, DateTime.DaysInMonth(2026, planShipDate.Month)));
+            }
+
+            DateOnly? factShipDate = null;
+            if (colFactShipDate != -1 && colFactShipDate < table.Columns.Count && row[colFactShipDate] != null)
+            {
+                factShipDate = TryParseDateOnly(row[colFactShipDate]);
+                if (factShipDate.HasValue && factShipDate.Value.Year < 2026)
+                {
+                    factShipDate = new DateOnly(2026, factShipDate.Value.Month, Math.Min(factShipDate.Value.Day, DateTime.DaysInMonth(2026, factShipDate.Value.Month)));
+                }
+            }
+
+            decimal amount = 0;
+            if (colAmount != -1 && colAmount < table.Columns.Count && row[colAmount] != null)
+            {
+                amount = ParseDecimalAmount(row[colAmount]);
+            }
+
+            decimal paidAmount = 0;
+            if (colPaid != -1 && colPaid < table.Columns.Count && row[colPaid] != null)
+            {
+                paidAmount = ParseDecimalAmount(row[colPaid]);
+            }
+
+            string? productName = extractedProduct ?? ExtractProductName(contract, comment, cleanClientName);
+
+            var requiredStages = new List<string>();
+            var stageStatuses = new Dictionary<string, string>();
+            foreach (var kvp in stageColMap)
+            {
+                int cIdx = kvp.Value;
+                if (cIdx < table.Columns.Count && row[cIdx] != null)
+                {
+                    string rawStageVal = row[cIdx]?.ToString()?.Trim() ?? "";
+                    string stageVal = rawStageVal.ToLowerInvariant();
+                    if (!string.IsNullOrWhiteSpace(stageVal) && stageVal != "-" && stageVal != "0")
+                    {
+                        if (!requiredStages.Contains(kvp.Key))
+                        {
+                            requiredStages.Add(kvp.Key);
+                        }
+                        stageStatuses[kvp.Key] = rawStageVal;
+                    }
+                }
+            }
+
+            bool isExisting = clientMap.TryGetValue(cleanClientName, out var matchedClient);
 
             previewList.Add(new Import1CPreviewItemDto
             {
                 RowIndex = previewRowCounter++,
                 DocNumber = docNum,
-                ClientName = clientName,
+                ClientName = cleanClientName,
                 IsExistingClient = isExisting,
                 ExistingClientId = matchedClient?.Id,
                 OrderDate = orderDate,
                 PlanShipDate = planShipDate,
+                FactShipDate = factShipDate,
                 HasExplicitShipDate = hasExplicitShipDate,
-                Amount = amount,
+                Amount = amount > 0 ? amount : paidAmount,
+                PaidAmount = paidAmount,
                 Currency = string.IsNullOrWhiteSpace(currency) ? "BYN" : currency.ToUpperInvariant(),
                 Author = author,
                 Address = address,
+                Phone = phone,
                 Comment = comment,
                 Contract = contract,
                 ProductName = productName,
+                QuantityOrMount = qtyStr,
+                RequiredStages = requiredStages,
+                StageStatuses = stageStatuses,
+                SheetName = table.TableName,
                 Selected = true
             });
         }
@@ -198,10 +406,185 @@ public class Excel1CImportService
         return previewList;
     }
 
-    /// <summary>
-    /// Выполнение непосредственного импорта подтвержденных заказов в базу данных DeadLiner
-    /// </summary>
-    public async Task<Import1CResultDto> ImportConfirmedOrdersAsync(List<Import1CPreviewItemDto> items, int? defaultManagerId = null)
+        private static void MapStageColumn(string text, int colIdx, Dictionary<string, int> stageMap)
+    {
+        if (text == "кд")
+        {
+            if (!stageMap.ContainsKey("КД")) stageMap["КД"] = colIdx;
+        }
+        else if (text == "раскрой") stageMap["Раскрой"] = colIdx;
+        else if (text == "фрез" || text.Contains("фрезеровк")) stageMap["Фрезеровка"] = colIdx;
+        else if (text.Contains("r ок") || text.Contains("радиокл")) stageMap["R оклейка"] = colIdx;
+        else if (text.Contains("пр. ок") || text.Contains("прямолин") || text == "пр ок") stageMap["Прямая оклейка"] = colIdx;
+        else if (text == "присадка") stageMap["Присадка"] = colIdx;
+        else if (text.Contains("стекло склейка")) stageMap["Стекло склейка"] = colIdx;
+        else if (text.Contains("стекло") || text.Contains("склейка"))
+        {
+            if (!stageMap.ContainsKey("Стекло")) stageMap["Стекло"] = colIdx;
+        }
+        else if (text.Contains("мет заг")) stageMap["Металлозаготовка"] = colIdx;
+        else if (text.Contains("мет свар") || text == "сварка") stageMap["Сварка металла"] = colIdx;
+        else if (text == "металл")
+        {
+            if (!stageMap.ContainsKey("Металл")) stageMap["Металл"] = colIdx;
+        }
+        else if (text == "пп" || text.Contains("порошков")) stageMap["Порошковая покраска"] = colIdx;
+        else if (text == "шв" || text.Contains("швей")) stageMap["Швейный цех"] = colIdx;
+        else if (text.Contains("столярка")) stageMap["Столярка"] = colIdx;
+        else if (text.Contains("шпон") || text.Contains("пластик")) stageMap["Шпон, пластик"] = colIdx;
+        else if (text.Contains("краска")) stageMap["Покраска"] = colIdx;
+        else if (text == "пф" || text.Contains("поролон")) stageMap["ПФ (поролон)"] = colIdx;
+        else if (text == "обивка") stageMap["Обивка"] = colIdx;
+        else if (text == "сборка 1" || text.Contains("сборка (камень")) stageMap["Сборка 1"] = colIdx;
+        else if (text == "сборка2" || text == "сборка 2") stageMap["Сборка 2"] = colIdx;
+        else if (text == "сборка")
+        {
+            if (!stageMap.ContainsKey("Сборка")) stageMap["Сборка"] = colIdx;
+            else if (!stageMap.ContainsKey("Сборка 2")) stageMap["Сборка 2"] = colIdx;
+        }
+        else if (text.Contains("упаковк"))
+        {
+            if (!stageMap.ContainsKey("Упаковка")) stageMap["Упаковка"] = colIdx;
+        }
+    }
+
+        public static (string? Client, string? Product, bool IsValidClient) ExtractCustomerAndProduct(
+        string rawText,
+        string orderNum,
+        string? address,
+        string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(rawText))
+            return (null, null, false);
+
+        string raw = rawText.Trim();
+        string low = raw.ToLowerInvariant();
+        string orderNumLow = (orderNum ?? "").Trim().ToLowerInvariant();
+        string addrLow = (address ?? "").Trim().ToLowerInvariant();
+        bool hasPhone = !string.IsNullOrWhiteSpace(phone) && phone.Trim().Length > 4;
+
+        if (low.StartsWith("итого") || low.StartsWith("всего") ||
+            low.StartsWith("в среднем") || low.StartsWith("прогнозируемый") ||
+            low.StartsWith("в работе") || low.StartsWith("плюс со склада") ||
+            low.StartsWith("возможный") || low.StartsWith("рабочие") ||
+            low.StartsWith("внутренние") || low == "магазин/склад")
+        {
+            return (null, null, false);
+        }
+
+        if (orderNumLow.StartsWith("с-") && !hasPhone)
+        {
+            return (null, null, false);
+        }
+
+        if (Regex.IsMatch(low, @"^\d+(\.\d+)+") && !hasPhone)
+        {
+            return (null, null, false);
+        }
+
+        var pureKeywords = new[]
+        {
+            "кровать", "диван", "стул", "металл к ", "опоры к ", "стеновые панели",
+            "образец", "ремонт после испытания", "банкетка-клетка", "диван офисный образец",
+            "испытания", "мягкий элемент"
+        };
+
+        foreach (var pk in pureKeywords)
+        {
+            if (low.StartsWith(pk) && !hasPhone && !ContainsOrgOrFio(raw))
+            {
+                return (null, null, false);
+            }
+        }
+
+        if (Regex.IsMatch(low, @"^(?:др|кр|т|дк|да|дру)-\d+") && !hasPhone && !ContainsOrgOrFio(raw))
+        {
+            return (null, null, false);
+        }
+
+        var matchBracket = Regex.Match(raw, @"^([^(]+?)\s*\(([^)]+)\)$");
+        if (matchBracket.Success)
+        {
+            string p1 = matchBracket.Groups[1].Value.Trim();
+            string p2 = matchBracket.Groups[2].Value.Trim();
+            string p1Low = p1.ToLowerInvariant();
+
+            bool p1IsPure = pureKeywords.Any(pk => p1Low.StartsWith(pk)) || Regex.IsMatch(p1Low, @"^(?:др|кр|т|дк|да|дру)-\d+");
+            if (p1IsPure && !hasPhone && !ContainsOrgOrFio(p1))
+            {
+                return (null, null, false);
+            }
+
+            return (p1, p2, true);
+        }
+
+        var matchFioInText = Regex.Match(raw, @"([А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.[А-ЯЁ]\.)");
+        if (matchFioInText.Success)
+        {
+            string clientFio = matchFioInText.Groups[1].Value.Trim();
+            string prod = raw.Replace(clientFio, "").Trim();
+            return (clientFio, string.IsNullOrWhiteSpace(prod) ? null : prod, true);
+        }
+
+        if (Regex.IsMatch(raw, @"^[А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.[А-ЯЁ]\."))
+        {
+            string cleanFio = Regex.Replace(raw, @"(?:\s+\+\d+|\s+ОТМЕНА)$", "").Trim();
+            return (cleanFio, null, true);
+        }
+
+        if (ContainsOrgOrFio(raw))
+        {
+            string cleanOrg = Regex.Replace(raw, @"(?:\s+\+\d+|\s+ОТМЕНА)$", "").Trim();
+            return (cleanOrg, null, true);
+        }
+
+        if (hasPhone)
+        {
+            if (low.StartsWith("кушетка") && addrLow.Contains("сенница"))
+            {
+                return ("ТЦ Сенница", "кушетка", true);
+            }
+
+            return (raw, null, true);
+        }
+
+        return (null, null, false);
+    }
+
+    private static bool ContainsOrgOrFio(string text)
+    {
+        string low = text.ToLowerInvariant();
+        if (low.Contains("сш ") || low.Contains("дс ") || low.Contains("гимназия") ||
+            low.Contains("комаровка") || low.Contains("супрамебель") ||
+            low.Contains("ооо ") || low.Contains("зао ") || low.Contains("оао ") ||
+            low.Contains(" ип ") || low.StartsWith("ип ") ||
+            low.Contains("тц ") || low.Contains("маг.") || low.Contains("маг №"))
+        {
+            return true;
+        }
+
+        if (Regex.IsMatch(text, @"[А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.[А-ЯЁ]\."))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+        private static (string Client, string Note) SeparateClientAndNote(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return ("", "");
+
+        var match = Regex.Match(raw, @"^([^(]+)\s*\(([^)]+)\)");
+        if (match.Success)
+        {
+            return (match.Groups[1].Value.Trim(), match.Groups[2].Value.Trim());
+        }
+
+        return (raw.Trim(), "");
+    }
+
+        public async Task<Import1CResultDto> ImportConfirmedOrdersAsync(List<Import1CPreviewItemDto> items, int? defaultManagerId = null)
     {
         var selectedItems = items.Where(i => i.Selected).ToList();
         if (selectedItems.Count == 0)
@@ -220,13 +603,20 @@ public class Excel1CImportService
             .OrderBy(e => e.PoryadkovyNomer)
             .ToListAsync();
 
+        if (catalogStages.Count == 0)
+        {
+            DbSeeder.Seed(_context);
+            catalogStages = await _context.EtapYProizvodstva
+                .OrderBy(e => e.PoryadkovyNomer)
+                .ToListAsync();
+        }
+
         int createdOrdersCount = 0;
         int newClientsCount = 0;
         var createdOrderIds = new List<int>();
 
         foreach (var item in selectedItems)
         {
-            // 1. Поиск или создание контрагента
             Klient? klient = null;
             if (item.ExistingClientId.HasValue)
             {
@@ -244,24 +634,36 @@ public class Excel1CImportService
                 klient = new Klient
                 {
                     FioNazvanie = item.ClientName.Trim(),
-                    // Записываем адрес ТОЛЬКО если найден реальный адрес объекта
+                    Telefon = item.Phone,
                     AdresObekta = !string.IsNullOrWhiteSpace(item.Address) ? item.Address : null
                 };
                 _context.Klienty.Add(klient);
                 await _context.SaveChangesAsync();
                 newClientsCount++;
             }
-            else if (string.IsNullOrWhiteSpace(klient.AdresObekta) && !string.IsNullOrWhiteSpace(item.Address))
+            else
             {
-                klient.AdresObekta = item.Address;
-                await _context.SaveChangesAsync();
+                bool needUpdate = false;
+                if (string.IsNullOrWhiteSpace(klient.AdresObekta) && !string.IsNullOrWhiteSpace(item.Address))
+                {
+                    klient.AdresObekta = item.Address;
+                    needUpdate = true;
+                }
+                if (string.IsNullOrWhiteSpace(klient.Telefon) && !string.IsNullOrWhiteSpace(item.Phone))
+                {
+                    klient.Telefon = item.Phone;
+                    needUpdate = true;
+                }
+                if (needUpdate)
+                {
+                    await _context.SaveChangesAsync();
+                }
             }
 
-            // 2. Определение менеджера
             int orderManagerId = targetManagerId;
             if (!string.IsNullOrWhiteSpace(item.Author))
             {
-                var matchedManager = allStaff.FirstOrDefault(s => 
+                var matchedManager = allStaff.FirstOrDefault(s =>
                     s.Fio.Contains(item.Author, StringComparison.OrdinalIgnoreCase) ||
                     item.Author.Contains(s.Fio, StringComparison.OrdinalIgnoreCase));
                 if (matchedManager != null)
@@ -270,33 +672,71 @@ public class Excel1CImportService
                 }
             }
 
-            // 3. Создание заказа
+            decimal prepayment = item.PaidAmount > 0 ? item.PaidAmount : item.Amount;
             var zakaz = new Zakaz
             {
+                NomerZakaza = !string.IsNullOrWhiteSpace(item.DocNumber) ? item.DocNumber : null,
+                NomerDogovora = !string.IsNullOrWhiteSpace(item.Contract) ? item.Contract : null,
+                MontazhSbor = !string.IsNullOrWhiteSpace(item.QuantityOrMount) ? item.QuantityOrMount : null,
                 IdKlienta = klient.Id,
                 IdMenedzhera = orderManagerId,
                 DataPriema = item.OrderDate,
                 PlanDataOtgruzki = item.PlanShipDate,
-                SummaPredoplaty = item.Amount,
+                FactDataOtgruzki = item.FactShipDate,
+                SummaPredoplaty = prepayment,
                 Status = "в работе"
             };
 
             _context.Zakazy.Add(zakaz);
             await _context.SaveChangesAsync();
+            if (string.IsNullOrWhiteSpace(zakaz.NomerZakaza))
+            {
+                zakaz.NomerZakaza = zakaz.Id.ToString();
+                await _context.SaveChangesAsync();
+            }
             createdOrderIds.Add(zakaz.Id);
             createdOrdersCount++;
 
-            // 4. Добавление записи изделия по спецификации
             string itemName = !string.IsNullOrWhiteSpace(item.ProductName)
                 ? item.ProductName
                 : (!string.IsNullOrWhiteSpace(item.DocNumber)
                     ? $"Наряд-заказ №{item.DocNumber}"
                     : $"Мебельный заказ от {item.OrderDate:dd.MM.yyyy}");
 
-            string details = !string.IsNullOrWhiteSpace(item.Contract) ? $"Основание: {item.Contract}" : "";
+            string details = "";
+            if (!string.IsNullOrWhiteSpace(item.DocNumber))
+            {
+                details = $"Наряд: {item.DocNumber}";
+            }
+            if (!string.IsNullOrWhiteSpace(item.Contract))
+            {
+                details = string.IsNullOrWhiteSpace(details) ? $"Договор: {item.Contract}" : $"{details}; Договор: {item.Contract}";
+            }
+            if (item.Amount > 0)
+            {
+                details = string.IsNullOrWhiteSpace(details) ? $"Стоимость: {item.Amount}" : $"{details}; Стоимость: {item.Amount}";
+            }
+            if (item.PaidAmount > 0)
+            {
+                details = string.IsNullOrWhiteSpace(details) ? $"Оплачено: {item.PaidAmount}" : $"{details}; Оплачено: {item.PaidAmount}";
+            }
             if (!string.IsNullOrWhiteSpace(item.Comment))
             {
                 details = string.IsNullOrWhiteSpace(details) ? item.Comment : $"{details}; {item.Comment}";
+            }
+            if (!string.IsNullOrWhiteSpace(item.QuantityOrMount))
+            {
+                details = string.IsNullOrWhiteSpace(details) ? item.QuantityOrMount : $"{details}; {item.QuantityOrMount}";
+            }
+
+            int qty = 1;
+            if (!string.IsNullOrWhiteSpace(item.QuantityOrMount))
+            {
+                var qtyMatch = Regex.Match(item.QuantityOrMount, @"(\d+)\s*(?:шт|к-т|компл)");
+                if (qtyMatch.Success && int.TryParse(qtyMatch.Groups[1].Value, out int qVal))
+                {
+                    qty = Math.Max(1, qVal);
+                }
             }
 
             var izdelie = new Izdelie
@@ -305,47 +745,90 @@ public class Excel1CImportService
                 ZakazId = zakaz.Id,
                 Zakaz = zakaz,
                 Naimenovanie = itemName.Length > 150 ? itemName.Substring(0, 150) : itemName,
-                Kolichestvo = 1,
-                Harakteristiki = string.IsNullOrWhiteSpace(details) ? "Мебельные изделия по спецификации 1С" : details
+                Kolichestvo = qty,
+                Harakteristiki = string.IsNullOrWhiteSpace(details) ? "Мебельные изделия по графику производства" : details
             };
             _context.Izdeliya.Add(izdelie);
 
-            // 5. Автоматическая генерация этапов цеха
-            if (catalogStages.Count > 0)
+            List<EtapProizvodstva> stagesForOrder;
+            if (item.RequiredStages != null && item.RequiredStages.Count > 0)
+            {
+                stagesForOrder = catalogStages
+                    .Where(cs => item.RequiredStages.Any(rs =>
+                        cs.Nazvanie.Equals(rs, StringComparison.OrdinalIgnoreCase) ||
+                        cs.Nazvanie.Contains(rs, StringComparison.OrdinalIgnoreCase) ||
+                        rs.Contains(cs.Nazvanie, StringComparison.OrdinalIgnoreCase)))
+                    .OrderBy(cs => cs.PoryadkovyNomer)
+                    .ToList();
+
+                if (stagesForOrder.Count == 0)
+                {
+                    stagesForOrder = catalogStages;
+                }
+            }
+            else
+            {
+                stagesForOrder = catalogStages;
+            }
+
+            if (stagesForOrder.Count > 0)
             {
                 int totalDays = Math.Max(1, zakaz.PlanDataOtgruzki.DayNumber - zakaz.DataPriema.DayNumber);
-                double step = (double)totalDays / catalogStages.Count;
+                double step = (double)totalDays / stagesForOrder.Count;
 
-                for (int s = 0; s < catalogStages.Count; s++)
+                for (int s = 0; s < stagesForOrder.Count; s++)
                 {
                     int addDays = (int)Math.Max(1, Math.Round((s + 1) * step));
                     if (addDays > totalDays) addDays = totalDays;
+
+                    var st = stagesForOrder[s];
+                    string stageStatus = "не начат";
+                    if (item.StageStatuses != null)
+                    {
+                        var kv = item.StageStatuses.FirstOrDefault(x =>
+                            x.Key.Equals(st.Nazvanie, StringComparison.OrdinalIgnoreCase) ||
+                            x.Key.Contains(st.Nazvanie, StringComparison.OrdinalIgnoreCase) ||
+                            st.Nazvanie.Contains(x.Key, StringComparison.OrdinalIgnoreCase));
+
+                        if (!string.IsNullOrWhiteSpace(kv.Value))
+                        {
+                            string rawV = kv.Value.Trim().ToLowerInvariant();
+                            if (rawV == "вр")
+                            {
+                                stageStatus = "в работе";
+                            }
+                            else if (rawV == "+" || rawV.Contains("со склада") || rawV.Length > 0)
+                            {
+                                stageStatus = "завершён";
+                            }
+                        }
+                    }
 
                     _context.EtapyZakazov.Add(new EtapZakaza
                     {
                         IdZakaza = zakaz.Id,
                         ZakazId = zakaz.Id,
                         Zakaz = zakaz,
-                        IdEtapa = catalogStages[s].Id,
-                        EtapId = catalogStages[s].Id,
-                        Etap = catalogStages[s],
+                        IdEtapa = st.Id,
+                        EtapId = st.Id,
+                        Etap = st,
                         PlanData = zakaz.DataPriema.AddDays(addDays),
-                        Status = "не начат"
+                        Status = stageStatus
                     });
                 }
             }
 
-            // 6. Фиксация в журнале аудита с разграничением документа и адреса
-            string docInfo = !string.IsNullOrWhiteSpace(item.Contract) ? $" Документ: {item.Contract}." : "";
+            string docInfo = !string.IsNullOrWhiteSpace(item.DocNumber) ? $" наряд №{item.DocNumber}." : "";
             string addrInfo = !string.IsNullOrWhiteSpace(item.Address) ? $" Адрес: {item.Address}." : "";
-            string prodInfo = !string.IsNullOrWhiteSpace(item.ProductName) ? $" Изделие: {item.ProductName}." : "";
+            string phoneInfo = !string.IsNullOrWhiteSpace(item.Phone) ? $" Тел: {item.Phone}." : "";
+            string stagesInfo = item.RequiredStages != null && item.RequiredStages.Count > 0 ? $" Этапов цеха: {stagesForOrder.Count}." : "";
 
             _context.ZhurnalIzmenenii.Add(new ZhurnalIzmenenii
             {
                 IdZakaza = zakaz.Id,
                 IdSotrudnika = orderManagerId,
                 DataIzmenenia = DateTime.Now,
-                OpisanieIzmenenia = $"Заказ импортирован из 1С: наряд №{item.DocNumber}, контрагент «{klient.FioNazvanie}», сумма {item.Amount:N2} {item.Currency}.{docInfo}{prodInfo}{addrInfo}"
+                OpisanieIzmenenia = $"Заказ импортирован из производственного графика:{docInfo} Контрагент «{klient.FioNazvanie}», сумма {item.Amount:N2} {item.Currency}.{stagesInfo}{addrInfo}{phoneInfo}"
             });
 
             await _context.SaveChangesAsync();
@@ -361,16 +844,26 @@ public class Excel1CImportService
         };
     }
 
-    /// <summary>
-    /// Безопасный парсинг даты
-    /// </summary>
-    private static DateOnly? TryParseDateOnly(object val)
+        private static DateOnly? TryParseDateOnly(object val)
     {
         if (val == null) return null;
         if (val is DateTime dt) return DateOnly.FromDateTime(dt);
 
         string s = val.ToString()?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(s)) return null;
+
+        var matchShort = Regex.Match(s, @"(\d{1,2})[\.\/](\d{1,2})(?:[\.\/](\d{2,4}))?");
+        if (matchShort.Success)
+        {
+            int d = int.Parse(matchShort.Groups[1].Value);
+            int m = int.Parse(matchShort.Groups[2].Value);
+            int y = matchShort.Groups[3].Success ? int.Parse(matchShort.Groups[3].Value) : 2026;
+            if (y < 100) y += 2000;
+            if (m >= 1 && m <= 12 && d >= 1 && d <= DateTime.DaysInMonth(y, m))
+            {
+                return new DateOnly(y, m, d);
+            }
+        }
 
         var formats = new[] { "dd.MM.yyyy", "dd.MM.yyyy HH:mm:ss", "yyyy-MM-dd", "d.M.yyyy", "dd/MM/yyyy", "d/M/yyyy" };
         if (DateTime.TryParseExact(s, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
@@ -386,14 +879,11 @@ public class Excel1CImportService
         return null;
     }
 
-    /// <summary>
-    /// Поиск даты в текстовом комментарии (например: "отгрузка до 25.10.2026", "срок 18.09.2026")
-    /// </summary>
-    private static DateOnly? TryExtractDateFromText(string text)
+        private static DateOnly? TryExtractDateFromText(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
 
-        var match = Regex.Match(text, @"(?:до|отгрузк[а-я]*|срок|готовност[а-я]*|дедлайн)[\s\:]+(\d{1,2}[\.\/]\d{1,2}[\.\/]\d{2,4})", RegexOptions.IgnoreCase);
+        var match = Regex.Match(text, @"(?:до|отгрузк[а-я]*|срок|готовност[а-я]*|дедлайн)[\s\:]+(\d{1,2}[\.\/]\d{1,2}(?:[\.\/]\d{2,4})?)", RegexOptions.IgnoreCase);
         if (match.Success)
         {
             return TryParseDateOnly(match.Groups[1].Value);
@@ -402,10 +892,7 @@ public class Excel1CImportService
         return null;
     }
 
-    /// <summary>
-    /// Парсинг денежной суммы
-    /// </summary>
-    private static decimal ParseDecimalAmount(object val)
+        private static decimal ParseDecimalAmount(object val)
     {
         if (val is decimal dec) return dec;
         if (val is double d) return Convert.ToDecimal(d);
@@ -427,94 +914,29 @@ public class Excel1CImportService
         return 0;
     }
 
-    /// <summary>
-    /// Извлечение РЕАЛЬНОГО адреса доставки/монтажа объекта.
-    /// Отсекает спецификации, договоры, счета, заметки по ценам.
-    /// Не путает "2026 г." (год) с "г. Минск" (город).
-    /// </summary>
-    private static string? ExtractRealAddress(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-
-        // Отсекаем чисто документы или служебные пометки
-        if (Regex.IsMatch(text, @"^\s*(спецификаци|договор|счет|акт|накладн|к\.с\.|спец[\.\s])", RegexOptions.IgnoreCase))
-            return null;
-
-        if (Regex.IsMatch(text, @"постави?ть\s+цену", RegexOptions.IgnoreCase))
-            return null;
-
-        // Признак 1: Город (с буквой города или названием, но НЕ число + г.)
-        bool hasCity = Regex.IsMatch(text, @"(\bг\.\s*[А-ЯA-Z]|\bгород\s+[А-ЯA-Z]|Минск|Брест|Гродно|Витебск|Могилев|Гомель|Москва|Санкт-Петербург|СПБ|Омск|Воронеж|Краснодар|Ставрополь|Альметьевск|Киров|Магнитогорск)", RegexOptions.IgnoreCase);
-        
-        // Признак 2: Улица / проспект / переулок
-        bool hasStreet = Regex.IsMatch(text, @"(\bул\.\s*|\bулиц[а-я]\s*|\bпер\.\s*|\bпр-т\s*|\bпр\.\s*|\bпроспект\s*|\bшоссе\s*|\bтракт\s*|\bбульвар\s*)", RegexOptions.IgnoreCase);
-        
-        // Признак 3: Торговая точка / магазин
-        bool hasShop = Regex.IsMatch(text, @"(магазин\s*№|тц\s+|трц\s+)", RegexOptions.IgnoreCase);
-
-        // Признак 4: Номер дома
-        bool hasHouse = Regex.IsMatch(text, @"(\bд\.\s*\d+|\bдом\s*\d+|,\s*\d+[А-Яа-яA-Za-z]?)", RegexOptions.IgnoreCase);
-
-        int score = 0;
-        if (hasCity) score++;
-        if (hasStreet) score++;
-        if (hasShop) score++;
-        if (hasHouse) score++;
-
-        // Если есть минимум 2 признака (город+улица, магазин+город, улица+дом и т.д.)
-        if (score >= 2 || (hasStreet && hasHouse) || (hasCity && hasStreet) || (hasShop && hasCity))
-        {
-            return text.Trim();
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Извлечение названия изделия/мебели из спецификации или счёта
-    /// (например: "Спецификация 414 (JETOUR, вешалка)" -> "JETOUR, вешалка")
-    /// </summary>
-    private static string? ExtractProductName(string? contract, string? comment)
+        private static string? ExtractProductName(string? contract, string? comment, string? clientName)
     {
         if (!string.IsNullOrWhiteSpace(contract))
         {
-            // 1. Поиск названия мебели в скобках: Спецификация 414 (JETOUR, вешалка)...
             var match = Regex.Match(contract, @"\(([^)]+)\)");
-            if (match.Success)
+            if (match.Success && match.Groups[1].Value.Trim().Length > 2)
             {
-                string val = match.Groups[1].Value.Trim();
-                if (val.Length > 2 && !val.All(char.IsDigit))
-                {
-                    return val;
-                }
-            }
-
-            // 2. Если счет-фактура: Счет-фактура №47-781 ...
-            var sfMatch = Regex.Match(contract, @"Счет-фактура\s*(№?\s*[\w\-\/]+)", RegexOptions.IgnoreCase);
-            if (sfMatch.Success)
-            {
-                return $"Мебель по счёту {sfMatch.Groups[1].Value.Trim()}";
-            }
-
-            // 3. Если спецификация с номером
-            var specMatch = Regex.Match(contract, @"Спецификация\s*(№?\s*[\w\-\/]+)", RegexOptions.IgnoreCase);
-            if (specMatch.Success)
-            {
-                return $"Изделия по спец. №{specMatch.Groups[1].Value.Trim()}";
+                return match.Groups[1].Value.Trim();
             }
         }
 
         if (!string.IsNullOrWhiteSpace(comment))
         {
             var match = Regex.Match(comment, @"\(([^)]+)\)");
-            if (match.Success)
+            if (match.Success && match.Groups[1].Value.Trim().Length > 2)
             {
-                string val = match.Groups[1].Value.Trim();
-                if (val.Length > 2 && !val.All(char.IsDigit))
-                {
-                    return val;
-                }
+                return match.Groups[1].Value.Trim();
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(clientName) && Regex.IsMatch(clientName, @"(стол|стул|шкаф|диван|кровать|кушетка|банкетка|арфа|лофт|панел|полка|тумба)", RegexOptions.IgnoreCase))
+        {
+            return clientName.Trim();
         }
 
         return null;

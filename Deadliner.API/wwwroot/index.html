@@ -1,10 +1,10 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DeadLiner — Система управления производственными дедлайнами</title>
-    <link rel="stylesheet" href="style.css?v=3.3.0">
+    <link rel="stylesheet" href="style.css?v=4.0.0">
     <style>
         .modal-overlay {
             position: fixed !important;
@@ -24,13 +24,13 @@
             display: flex !important;
         }
     </style>
-    <script src="theme.js?v=3.4.0"></script>
+    <script src="theme.js?v=4.0.0"></script>
 </head>
 <body>
 
     <aside class="sidebar">
         <a href="index.html" class="sidebar-brand" title="DeadLiner MES">
-            <img src="logo.png" alt="МикМебель" class="sidebar-logo-img">
+            <img src="logo.png?v=4.0.0" alt="МикМебель" class="sidebar-logo-img">
         </a>
 
         <div class="sidebar-nav">
@@ -40,25 +40,25 @@
                     <li>
                         <a href="index.html" class="nav-link active">
                             <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-                            <span>Реестр заказов</span>
+                            <span>Заказы</span>
                         </a>
                     </li>
                     <li class="manager-only">
                         <a href="clients.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
-                            <span>Заказчики (клиенты)</span>
+                            <span>Клиенты</span>
                         </a>
                     </li>
                     <li>
                         <a href="workshop.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
-                            <span>Экран цеха</span>
+                            <span>Табло цеха</span>
                         </a>
                     </li>
                     <li class="manager-only">
                         <a href="catalog.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-                            <span>Справочник операций</span>
+                            <span>Операции цеха</span>
                         </a>
                     </li>
                 </ul>
@@ -70,31 +70,31 @@
                     <li>
                         <a href="reports.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-                            <span>Сводные отчёты</span>
+                            <span>Отчёты</span>
                         </a>
                     </li>
                 </ul>
             </div>
 
             <div>
-                <div class="nav-group-label">Конфигурация</div>
+                <div class="nav-group-label">Управление</div>
                 <ul class="nav-list">
                     <li class="manager-only">
                         <a href="settings.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-                            <span>Пороги срочности</span>
+                            <span>Настройка сроков</span>
                         </a>
                     </li>
                     <li>
                         <a href="profile.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                            <span>Мой профиль</span>
+                            <span>Профиль</span>
                         </a>
                     </li>
                     <li class="admin-only">
                         <a href="admin.html" class="nav-link">
                             <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 015 5v3a5 5 0 01-10 0V7a5 5 0 015-5zM4 22v-2a7 7 0 0114 0v2H4z"/><path d="M18 8l4 2-4 2"/></svg>
-                            <span>Администрирование</span>
+                            <span>Сотрудники</span>
                         </a>
                     </li>
                 </ul>
@@ -108,7 +108,7 @@
     </aside>
 
     <div class="app-canvas">
-        
+
         <header class="topbar">
             <div class="breadcrumbs">
                 <span>Диспетчеризация</span>
@@ -128,16 +128,20 @@
             <div class="page-header">
                 <div class="page-title">
                     <h1>Производственные заказы</h1>
-                    <p id="ordersSubtitle">Мониторинг соблюдения регламентных сроков изготовления мебели</p>
+                    <p id="ordersSubtitle">Оперативный контроль сроков и технологических этапов мебели</p>
                 </div>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                     <button class="btn-modern btn-ghost manager-only" onclick="openImport1CModal()" style="border-color: var(--brand-cyan); color: var(--brand-cyan);">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-                        <span> Загрузить из 1С</span>
+                        <span>Импорт 1С / График</span>
+                    </button>
+                    <button class="btn-modern btn-ghost manager-only" onclick="exportToExcel()" style="border-color: #10b981; color: #10b981;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        <span>График Excel</span>
                     </button>
                     <button class="btn-modern btn-ghost manager-only" onclick="exportToCSV()">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-                        <span>Экспорт CSV</span>
+                        <span>CSV</span>
                     </button>
                     <button class="btn-modern btn-primary manager-only" onclick="openCreate()">
                         <span>+ Новый заказ</span>
@@ -146,21 +150,25 @@
             </div>
 
             <div class="stats-row">
-                <div class="stat-card alert-blue">
+                <div class="stat-card alert-blue interactive" id="statCardTotal" onclick="filterByUrgencyCard('')" title="Нажмите, чтобы показать все заказы">
                     <div class="stat-label">Всего заказов</div>
                     <div class="stat-value" id="statTotal">—</div>
+                    <div class="stat-hint">Все активные наряды</div>
                 </div>
-                <div class="stat-card alert-green">
-                    <div class="stat-label">В графике (запас дней)</div>
+                <div class="stat-card alert-green interactive" id="statCardGreen" onclick="filterByUrgencyCard('green')" title="Нажмите, чтобы показать заказы в графике">
+                    <div class="stat-label">В графике</div>
                     <div class="stat-value" id="statGreen">—</div>
+                    <div class="stat-hint">🟢 Достаточный запас дней</div>
                 </div>
-                <div class="stat-card alert-yellow">
-                    <div class="stat-label">Требуют внимания</div>
+                <div class="stat-card alert-yellow interactive" id="statCardYellow" onclick="filterByUrgencyCard('yellow')" title="Нажмите, чтобы показать заказы, требующие внимания">
+                    <div class="stat-label">Внимание (3–7 дн.)</div>
                     <div class="stat-value" id="statYellow">—</div>
+                    <div class="stat-hint">🟡 Приближается дедлайн</div>
                 </div>
-                <div class="stat-card alert-red">
-                    <div class="stat-label">Критический срок / Просрочка</div>
+                <div class="stat-card alert-red interactive" id="statCardRed" onclick="filterByUrgencyCard('red')" title="Нажмите, чтобы показать критические и просроченные заказы">
+                    <div class="stat-label">Срочно / Просрочено</div>
                     <div class="stat-value" id="statRed">—</div>
+                    <div class="stat-hint">🔴 Требует вмешательства</div>
                 </div>
             </div>
 
@@ -173,9 +181,15 @@
                         <h2 id="tasksWidgetTitle">Мои задачи и мини-дедлайны</h2>
                         <span class="tasks-count-badge" id="tasksCountBadge">0 задач</span>
                     </div>
-                    <div class="tasks-filter-toggle" id="supervisorToggleGroup" style="display: none;">
-                        <button class="tasks-filter-btn active" id="btnMyTasks" onclick="switchTaskScope(false)">Мои задачи</button>
-                        <button class="tasks-filter-btn" id="btnAllTasks" onclick="switchTaskScope(true)">Весь цех (все этапы)</button>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <div class="tasks-filter-toggle" id="supervisorToggleGroup" style="display: none;">
+                            <button class="tasks-filter-btn active" id="btnMyTasks" onclick="switchTaskScope(false)">Мои задачи</button>
+                            <button class="tasks-filter-btn" id="btnAllTasks" onclick="switchTaskScope(true)">Весь цех</button>
+                        </div>
+                        <button type="button" class="btn-toggle-widget" onclick="toggleTasksWidget()" id="btnToggleTasks" title="Свернуть / развернуть блок задач">
+                            <svg id="iconToggleTasks" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 15l-6-6-6 6"/></svg>
+                            <span id="textToggleTasks">Свернуть</span>
+                        </button>
                     </div>
                 </div>
                 <div class="tasks-grid" id="tasksGrid">
@@ -191,11 +205,11 @@
             <div class="table-panel">
                 <div class="panel-toolbar">
                     <div class="tab-group" id="statusTabGroup">
-                        <button class="tab-btn active" data-status="all" onclick="setQuickTab('all', this)">Все заказы</button>
-                        <button class="tab-btn" data-status="в работе" onclick="setQuickTab('в работе', this)">В работе</button>
-                        <button class="tab-btn" data-status="готов к отгрузке" onclick="setQuickTab('готов к отгрузке', this)">Готовы к отгрузке</button>
-                        <button class="tab-btn" data-status="просрочен" onclick="setQuickTab('просрочен', this)">Просроченные</button>
-                        <button class="tab-btn" data-status="завершён" onclick="setQuickTab('завершён', this)">Завершённые</button>
+                        <button class="tab-btn active" data-status="all" onclick="setQuickTab('all', this)">Все <span class="tab-badge" id="tabCountAll">0</span></button>
+                        <button class="tab-btn" data-status="в работе" onclick="setQuickTab('в работе', this)">В работе <span class="tab-badge" id="tabCountInWork">0</span></button>
+                        <button class="tab-btn" data-status="готов к отгрузке" onclick="setQuickTab('готов к отгрузке', this)">Готовы <span class="tab-badge" id="tabCountReady">0</span></button>
+                        <button class="tab-btn" data-status="просрочен" onclick="setQuickTab('просрочен', this)">Просрочены <span class="tab-badge" id="tabCountOverdue">0</span></button>
+                        <button class="tab-btn" data-status="завершён" onclick="setQuickTab('завершён', this)">Завершены <span class="tab-badge" id="tabCountDone">0</span></button>
                     </div>
 
                     <div class="search-box">
@@ -236,14 +250,14 @@
                         </div>
 
                         <div class="filter-item">
-                            <label class="filter-label" for="clientFilter">Контрагент (заказчик):</label>
+                            <label class="filter-label" for="clientFilter">Контрагент (клиент):</label>
                             <select id="clientFilter" class="filter-control" onchange="applyFilters()">
-                                <option value="">Все заказчики</option>
+                                <option value="">Все клиенты</option>
                             </select>
                         </div>
 
                         <div class="filter-item date-range-item">
-                            <label class="filter-label">Период дедлайна отгрузки:</label>
+                            <label class="filter-label">Период дедлайна готовности:</label>
                             <div class="date-range-inputs">
                                 <input type="date" id="dateFrom" class="filter-control filter-date" onchange="applyFilters()" title="С даты">
                                 <span class="date-sep">—</span>
@@ -255,7 +269,7 @@
                             <label class="filter-label">&nbsp;</label>
                             <button type="button" class="btn-reset-filters" id="btnResetFilters" onclick="resetFilters()" title="Сбросить все условия фильтрации">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                                <span>Сбросить фильтры</span>
+                                <span>Сбросить</span>
                             </button>
                         </div>
                     </div>
@@ -284,31 +298,44 @@
                     <table class="data-table">
                         <thead>
                             <tr>
-                                <th class="sortable" id="th-id" onclick="sortTable('id')" style="width: 85px;">
-                                    <span>Номер</span>
+                                <th class="sortable" id="th-id" onclick="sortTable('id')" style="width: 95px;">
+                                    <span>№ Заказа</span>
                                     <span class="sort-icon"></span>
                                 </th>
-                                <th class="sortable" id="th-klient" onclick="sortTable('klient')">
-                                    <span>Контрагент (клиент)</span>
+                                <th class="sortable" id="th-dataPriema" onclick="sortTable('datapriema')" style="width: 110px;">
+                                    <span>Дата принятия</span>
                                     <span class="sort-icon"></span>
                                 </th>
-                                <th class="sortable" id="th-dataPriema" onclick="sortTable('dataPriema')" style="width: 140px;">
-                                    <span>Дата приёма</span>
+                                <th class="sortable" id="th-dogovor" onclick="sortTable('nomerdogovora')" style="width: 105px;">
+                                    <span>№ Договора</span>
                                     <span class="sort-icon"></span>
                                 </th>
-                                <th class="sortable" id="th-planDataOtgruzki" onclick="sortTable('planDataOtgruzki')" style="width: 155px;">
-                                    <span>Срок отгрузки</span>
+                                <th class="sortable" id="th-klient" onclick="sortTable('klient')" style="min-width: 150px;">
+                                    <span>Заказчик</span>
                                     <span class="sort-icon"></span>
                                 </th>
-                                <th class="sortable" id="th-daysLeft" onclick="sortTable('daysLeft')" style="width: 160px;">
-                                    <span>Остаток срока</span>
+                                <th class="sortable" id="th-montazh" onclick="sortTable('montazhsbor')" style="width: 120px;">
+                                    <span>Монтаж в сборе (шт)</span>
                                     <span class="sort-icon"></span>
                                 </th>
-                                <th class="sortable" id="th-status" onclick="sortTable('status')" style="width: 135px;">
-                                    <span>Статус</span>
+                                <th class="sortable" id="th-planDataOtgruzki" onclick="sortTable('plandataotgruzki')" style="width: 125px;">
+                                    <span>Срок (дедлайн)</span>
                                     <span class="sort-icon"></span>
                                 </th>
-                                <th class="no-sort" style="width: 290px;">Действия</th>
+                                <th class="no-sort" style="min-width: 170px;">
+                                    <span>Этапы</span>
+                                </th>
+                                <th class="sortable" id="th-factData" onclick="sortTable('factdataotgruzki')" style="width: 115px;">
+                                    <span>Дата отгрузки</span>
+                                    <span class="sort-icon"></span>
+                                </th>
+                                <th class="no-sort" style="min-width: 140px;">
+                                    <span>Адрес</span>
+                                </th>
+                                <th class="no-sort" style="width: 140px;">
+                                    <span>Телефон</span>
+                                </th>
+                                <th class="no-sort" style="width: 115px; text-align: center;">Действия</th>
                             </tr>
                         </thead>
                         <tbody id="ordersTable"></tbody>
@@ -343,7 +370,7 @@
             </div>
             <form onsubmit="submitStatusChange(event)">
                 <input type="hidden" id="statusOrderId">
-                
+
                 <div class="form-group">
                     <label for="selectStatusValue">Выберите новый статус:</label>
                     <select id="selectStatusValue" class="form-control" style="font-weight:600;">
@@ -369,28 +396,32 @@
     </div>
 
     <div class="modal-overlay" id="import1CModal" style="display: none;">
-        <div class="modal-box" style="max-width: 960px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; padding: 26px; border-top-color: var(--status-green);">
+        <div class="modal-box" style="max-width: 1160px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; padding: 26px; border-top-color: var(--status-green);">
             <div class="modal-header" style="margin-bottom: 12px;">
                 <div>
                     <h3 style="display:flex; align-items:center; gap:8px;">
-                        <span></span>
-                        <span>Загрузка заказов из 1С (Excel / .xls / .xlsx)</span>
+                        <span>📥</span>
+                        <span>Загрузка заказов из 1С / Графика производства (Excel / .xls / .xlsx)</span>
                     </h3>
                     <p style="font-size:13px; color:var(--text-secondary); margin-top:2px;">
-                        Автоматическое распознавание нарядов, контрагентов, сумм и расчёт производственных дедлайнов
+                        Автоматическое распознавание нарядов, контрагентов, сумм, этапов цеха и расчёт производственных дедлайнов (поддержка защищённых паролем файлов)
                     </p>
                 </div>
                 <button class="modal-close-btn" onclick="closeImport1CModal()">✕</button>
             </div>
 
             <div id="importStepUpload" style="margin-bottom: 14px;">
-                <div style="display: grid; grid-template-columns: 2fr 1fr auto; gap: 14px; align-items: end;">
+                <div style="display: grid; grid-template-columns: 2fr 1.2fr 1fr auto; gap: 14px; align-items: end;">
                     <div class="form-group" style="margin-bottom: 0;">
-                        <label for="excelFileInput" style="font-weight: 600;">Файл выгрузки заказов из 1С (.xls, .xlsx):</label>
+                        <label for="excelFileInput" style="font-weight: 600;">Файл Excel (.xls, .xlsx):</label>
                         <input type="file" id="excelFileInput" class="form-control" accept=".xls,.xlsx">
                     </div>
                     <div class="form-group" style="margin-bottom: 0;">
-                        <label for="importProdDays" style="font-weight: 600;">Срок изготовления (дней):</label>
+                        <label for="importExcelPassword" style="font-weight: 600;">Пароль (если защищён):</label>
+                        <input type="text" id="importExcelPassword" class="form-control mono" value="3573" placeholder="Напр. 3573">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="importProdDays" style="font-weight: 600;">Срок цеха (дней):</label>
                         <input type="number" id="importProdDays" class="form-control mono" value="14" min="1" max="180">
                     </div>
                     <div>
@@ -404,6 +435,7 @@
             <div id="importStepPreview" style="display: none; flex: 1; flex-direction: column; min-height: 0; overflow: hidden;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; background: #f8fafc; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border);">
                     <div style="display: flex; gap: 18px; font-size: 13.5px;">
+                        <div>Лист: <strong id="previewSheetName" style="color:var(--brand-primary); font-family:monospace;">—</strong></div>
                         <div>Найдено нарядов: <strong id="previewTotalCount" style="color:var(--brand-primary);">0</strong></div>
                         <div>Новых клиентов: <strong id="previewNewClientsCount" style="color:var(--status-green);">0</strong></div>
                         <div>К импорту: <strong id="previewSelectedCount" style="color:var(--text-main);">0</strong></div>
@@ -415,22 +447,25 @@
                 </div>
 
                 <div style="font-size: 12px; color: var(--text-secondary); background: #f8fafc; border: 1px solid var(--border); padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
-                    <span style="font-size: 16px;"></span>
-                    <span><strong>Умное распознавание 1С:</strong> Спецификации отделены от адресов объектов. Если в файле нет даты отгрузки — применён производственный норматив цеха (дату можно изменить прямо в таблице).</span>
+                    <span style="font-size: 16px;">💡</span>
+                    <span><strong>Умное распознавание фабрики:</strong> Определены наряды, контрагенты, технологические этапы (КД, раскрой, фрез, сборка и др.), стоимость, адрес и телефон. Срок отгрузки можно скорректировать прямо в таблице.</span>
                 </div>
 
-                <div style="flex: 1; overflow-y: auto; max-height: 380px; border: 1px solid var(--border); border-radius: 8px;">
+                <div style="flex: 1; overflow-y: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 8px;">
                     <table class="data-table" style="margin-bottom: 0;">
                         <thead style="position: sticky; top: 0; background: #ffffff; z-index: 2;">
                             <tr>
                                 <th style="width: 40px; text-align: center;">✔</th>
-                                <th style="width: 95px;">№ Наряда</th>
-                                <th>Контрагент</th>
-                                <th style="width: 105px;">Дата приёма</th>
-                                <th style="width: 150px;">Срок отгрузки</th>
-                                <th style="width: 115px;">Сумма</th>
-                                <th>Основание / Изделие</th>
-                                <th style="width: 180px;">Адрес объекта</th>
+                                <th style="width: 95px;">№ Заказа</th>
+                                <th style="width: 105px;">Дата принятия</th>
+                                <th style="width: 105px;">№ Договора</th>
+                                <th>Заказчик</th>
+                                <th style="width: 110px;">Монтаж в сборе (шт)</th>
+                                <th style="width: 125px;">Срок (дедлайн)</th>
+                                <th style="width: 180px;">Этапы</th>
+                                <th style="width: 110px;">Дата отгрузки</th>
+                                <th style="width: 160px;">Адрес</th>
+                                <th style="width: 130px;">Телефон</th>
                             </tr>
                         </thead>
                         <tbody id="importPreviewTableBody"></tbody>
@@ -442,7 +477,7 @@
                     <div style="display: flex; gap: 10px;">
                         <button type="button" class="btn-modern btn-ghost" onclick="closeImport1CModal()">Отмена</button>
                         <button type="button" class="btn-modern btn-primary" id="btnConfirmImport1C" onclick="execute1CImport()" style="padding: 10px 24px;">
-                            <span> Импортировать выбранные (<span id="btnSelectedCount">0</span>)</span>
+                            <span>📥 Импортировать выбранные (<span id="btnSelectedCount">0</span>)</span>
                         </button>
                     </div>
                 </div>

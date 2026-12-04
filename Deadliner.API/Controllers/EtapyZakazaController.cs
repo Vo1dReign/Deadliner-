@@ -33,10 +33,7 @@ public class EtapyZakazaController : ControllerBase
             .ToListAsync();
     }
 
-    /// <summary>
-    /// Добавление технологического этапа в маршрут конкретного заказа
-    /// </summary>
-    [HttpPost]
+        [HttpPost]
     public async Task<IActionResult> AddEtapToOrder([FromBody] CreateEtapZakazaDto dto)
     {
         if (dto.IdZakaza <= 0)
@@ -80,7 +77,6 @@ public class EtapyZakazaController : ControllerBase
         if (etapCatalog == null)
             return BadRequest(new { message = "Укажите название технологического этапа." });
 
-        // Проверка прав пользователя (добавлять этапы может администратор, начальник цеха или назначенный менеджер проекта)
         if (dto.RequesterId.HasValue)
         {
             var requester = await _context.Sotrudniki
@@ -96,7 +92,6 @@ public class EtapyZakazaController : ControllerBase
             }
         }
 
-        // Проверка исполнителя, если передан
         Sotrudnik? assignee = null;
         if (dto.IdSotrudnika.HasValue && dto.IdSotrudnika.Value > 0)
         {
@@ -111,14 +106,13 @@ public class EtapyZakazaController : ControllerBase
                 bool isOfficeWorker = assignee.IdRoli != 3 && assignee.IdRoli != 1;
                 if (isWorkshopOperation && isOfficeWorker)
                 {
-                    return BadRequest(new { 
-                        message = $"На производственную операцию цеха «{etapCatalog.Nazvanie}» нельзя назначить офисного сотрудника ({assignee.Fio}, {assignee.Rol?.Nazvanie ?? "Офис"}). На операции цеха назначаются только сотрудники цеха." 
+                    return BadRequest(new {
+                        message = $"На производственную операцию цеха «{etapCatalog.Nazvanie}» нельзя назначить офисного сотрудника ({assignee.Fio}, {assignee.Rol?.Nazvanie ?? "Офис"}). На операции цеха назначаются только сотрудники цеха."
                     });
                 }
             }
         }
 
-        // Дата этапа: если не передана, устанавливаем дату отгрузки заказа
         DateOnly planDate = dto.PlanData ?? zakaz.PlanDataOtgruzki;
 
         var newStage = new EtapZakaza
@@ -156,10 +150,7 @@ public class EtapyZakazaController : ControllerBase
         return CreatedAtAction(nameof(GetZakaz), new { zakazId = zakaz.Id }, created);
     }
 
-    /// <summary>
-    /// Удаление этапа из маршрута заказа
-    /// </summary>
-    [HttpDelete("{id}")]
+        [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteEtap(int id, [FromQuery] int? requesterId = null)
     {
         var stage = await _context.EtapyZakazov
@@ -202,10 +193,7 @@ public class EtapyZakazaController : ControllerBase
         return Ok(new { message = $"Этап «{stageName}» успешно удален из маршрута заказа." });
     }
 
-    /// <summary>
-    /// Получение активных задач и мини-дедлайнов для конкретного сотрудника (или для цеха)
-    /// </summary>
-    [HttpGet("my/{sotrudnikId}")]
+        [HttpGet("my/{sotrudnikId}")]
     public async Task<IActionResult> GetMyTasks(int sotrudnikId, [FromQuery] bool allForSupervisor = false)
     {
         var user = await _context.Sotrudniki
@@ -225,10 +213,9 @@ public class EtapyZakazaController : ControllerBase
             .Include(e => e.Sotrudnik)
             .Where(e => e.Status != "завершён" && e.Zakaz.Status != "отгружен" && e.Zakaz.Status != "завершён");
 
-        // Если не супервайзер или супервайзер смотрит именно свои личные задачи:
         if (!isSupervisor || !allForSupervisor)
         {
-            query = query.Where(e => e.IdSotrudnika == sotrudnikId || 
+            query = query.Where(e => e.IdSotrudnika == sotrudnikId ||
                                     (e.IdSotrudnika == null && e.Etap.IdRoliOtvetstvennogo == user.IdRoli));
         }
 
@@ -242,8 +229,8 @@ public class EtapyZakazaController : ControllerBase
         var result = list.Select(e =>
         {
             int daysLeft = e.PlanData.DayNumber - today.DayNumber;
-            bool canComplete = isSupervisor || 
-                               (e.IdSotrudnika == sotrudnikId) || 
+            bool canComplete = isSupervisor ||
+                               (e.IdSotrudnika == sotrudnikId) ||
                                (e.IdSotrudnika == null && (e.Etap.IdRoliOtvetstvennogo == null || e.Etap.IdRoliOtvetstvennogo == user.IdRoli));
 
             return new
@@ -274,10 +261,7 @@ public class EtapyZakazaController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>
-    /// Назначение исполнителя и/или мини-дедлайна на этап
-    /// </summary>
-    [HttpPut("{id}")]
+        [HttpPut("{id}")]
     public async Task<IActionResult> UpdateEtap(int id, [FromBody] UpdateEtapDto dto)
     {
         var etap = await _context.EtapyZakazov
@@ -312,8 +296,8 @@ public class EtapyZakazaController : ControllerBase
                 bool isOfficeWorker = emp.IdRoli != 3 && emp.IdRoli != 1;
                 if (isWorkshopOperation && isOfficeWorker)
                 {
-                    return BadRequest(new { 
-                        message = $"На производственную операцию цеха «{etap.Etap?.Nazvanie}» нельзя назначить офисного сотрудника ({emp.Fio}, {emp.Rol?.Nazvanie ?? "Офис"}). На операции цеха назначаются только сотрудники цеха." 
+                    return BadRequest(new {
+                        message = $"На производственную операцию цеха «{etap.Etap?.Nazvanie}» нельзя назначить офисного сотрудника ({emp.Fio}, {emp.Rol?.Nazvanie ?? "Офис"}). На операции цеха назначаются только сотрудники цеха."
                     });
                 }
             }
@@ -353,10 +337,7 @@ public class EtapyZakazaController : ControllerBase
         return Ok(etap);
     }
 
-    /// <summary>
-    /// Завершение этапа сотрудником с разграничением прав и аудитом соблюдения мини-дедлайна
-    /// </summary>
-    [HttpPost("{id}/complete")]
+        [HttpPost("{id}/complete")]
     public async Task<IActionResult> Complete(int id, [FromBody] CompleteEtapDto? dto = null)
     {
         var etap = await _context.EtapyZakazov
@@ -377,17 +358,16 @@ public class EtapyZakazaController : ControllerBase
         if (performer == null)
             return BadRequest(new { message = "Исполнитель не найден в системе" });
 
-        // Проверка ролевого доступа:
         bool isSupervisor = performer.IdRoli == 1 || (performer.Rol != null && performer.Rol.Nazvanie.ToLower().Contains("начальник"));
         bool isDirectAssignee = etap.IdSotrudnika.HasValue && etap.IdSotrudnika.Value == performer.Id;
-        bool isRoleMatch = etap.IdSotrudnika == null && 
+        bool isRoleMatch = etap.IdSotrudnika == null &&
             (etap.Etap.IdRoliOtvetstvennogo == null || etap.Etap.IdRoliOtvetstvennogo == performer.IdRoli);
 
         if (!isSupervisor && !isDirectAssignee && !isRoleMatch)
         {
             string requiredRole = etap.Etap.RolOtvetstvennogo?.Nazvanie ?? "ответственный специалист";
-            return StatusCode(403, new { 
-                message = $"Отклонено: завершить этот этап может только назначенный исполнитель или должность «{requiredRole}»." 
+            return StatusCode(403, new {
+                message = $"Отклонено: завершить этот этап может только назначенный исполнитель или должность «{requiredRole}»."
             });
         }
 
@@ -401,7 +381,6 @@ public class EtapyZakazaController : ControllerBase
             etap.Sotrudnik = performer;
         }
 
-        // Вычисляем соблюдение мини-дедлайна
         string deadlineResult;
         if (today <= etap.PlanData)
         {
@@ -423,7 +402,6 @@ public class EtapyZakazaController : ControllerBase
         };
         _context.ZhurnalIzmenenii.Add(log);
 
-        // Проверяем, все ли этапы заказа завершены
         var allStages = await _context.EtapyZakazov
             .Where(e => e.IdZakaza == etap.IdZakaza)
             .ToListAsync();

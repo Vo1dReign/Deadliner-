@@ -8,7 +8,6 @@ document.addEventListener('DOMContentLoaded', () => {
     loadClients();
 });
 
-// Загрузка всех клиентов с сервера
 async function loadClients() {
     try {
         const response = await fetch(`${API}/klienty`);
@@ -23,7 +22,6 @@ async function loadClients() {
     }
 }
 
-// Отрисовка таблицы заказчиков
 function renderClients(clients) {
     const tbody = document.getElementById('clientsTable');
     const countEl = document.getElementById('clientsCount');
@@ -58,7 +56,6 @@ function renderClients(clients) {
     applyRoleRules(user);
 }
 
-// Живая фильтрация при вводе в поле поиска
 function filterClients() {
     const query = document.getElementById('clientSearch').value.trim().toLowerCase();
 
@@ -74,7 +71,6 @@ function filterClients() {
     renderClients(filtered);
 }
 
-// Управление модальным окном
 function openClientModal() {
     document.getElementById('clientModal').classList.add('active');
     document.getElementById('clientName').focus();
@@ -87,7 +83,6 @@ function closeClientModal() {
     document.getElementById('clientAddress').value = '';
 }
 
-// Управление модальным окном редактирования
 function openEditModal(clientId) {
     const client = allClients.find(c => c.id === clientId);
     if (!client) return;
@@ -144,7 +139,6 @@ async function updateClient(event) {
     }
 }
 
-// Сохранение нового клиента на сервере
 async function saveClient(event) {
     event.preventDefault();
 
@@ -183,7 +177,6 @@ async function saveClient(event) {
     }
 }
 
-// Удаление клиента
 async function deleteClient(id) {
     const confirmed = await showConfirm(
         'Удаление заказчика',

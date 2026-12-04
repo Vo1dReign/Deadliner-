@@ -12,7 +12,6 @@ document.addEventListener('DOMContentLoaded', () => {
     loadActiveOrders();
 });
 
-// Загрузка сравнительной аналитики (текущий vs прошлый месяц)
 async function loadReportStats() {
     try {
         const res = await fetch(`${API}/zakazy/stats`);
@@ -20,12 +19,10 @@ async function loadReportStats() {
 
         const stats = await res.json();
 
-        // Верхние карточки
         document.getElementById('totalCount').textContent = stats.totalOrders;
         document.getElementById('doneCount').textContent = stats.shippedOrders;
         document.getElementById('overdueCount').textContent = stats.overdueOrders;
 
-        // Текущий месяц
         if (stats.currentMonth) {
             document.getElementById('curMonthTitle').textContent = `Текущий: ${stats.currentMonth.name}`;
             const curRateEl = document.getElementById('curAdherenceRate');
@@ -37,7 +34,6 @@ async function loadReportStats() {
             document.getElementById('curOverdue').textContent = stats.currentMonth.overdue;
         }
 
-        // Предыдущий месяц
         if (stats.prevMonth) {
             document.getElementById('prevMonthTitle').textContent = `Прошлый: ${stats.prevMonth.name}`;
             const prevRateEl = document.getElementById('prevAdherenceRate');
@@ -59,7 +55,6 @@ function getRateClass(rate) {
     return 'danger';
 }
 
-// Загрузка текущих заказов
 async function loadActiveOrders() {
     try {
         const response = await fetch(`${API}/zakazy`);
@@ -76,7 +71,6 @@ async function loadActiveOrders() {
     }
 }
 
-// Загрузка архива отгруженных заказов
 async function loadArchiveOrders() {
     try {
         const response = await fetch(`${API}/zakazy/history`);

@@ -3,14 +3,12 @@
 let thresholdsData = [];
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Проверка авторизации
     const user = showUserInfo();
     applyRoleRules(user);
 
     loadThresholds();
 });
 
-// Загрузка актуальных порогов из БД
 async function loadThresholds() {
     try {
         const response = await fetch(`${API}/porogisrochnosti`);
@@ -18,25 +16,22 @@ async function loadThresholds() {
 
         thresholdsData = await response.json();
 
-        // Заполняем поля ввода значениями из базы
         const green = thresholdsData.find(t => t.cvet.toLowerCase().includes('зел'));
         const yellow = thresholdsData.find(t => t.cvet.toLowerCase().includes('жёл') || t.cvet.toLowerCase().includes('жел'));
         const red = thresholdsData.find(t => t.cvet.toLowerCase().includes('крас'));
 
-        if (green) document.getElementById('greenDays').value = green.dneyOt - 1; // например > 7 дней
+        if (green) document.getElementById('greenDays').value = green.dneyOt - 1; 
         if (yellow) {
             document.getElementById('yellowFrom').value = yellow.dneyOt;
             document.getElementById('yellowTo').value = yellow.dneyDo;
         }
         if (red) document.getElementById('redDays').value = red.dneyDo;
-
     } catch (err) {
         console.error(err);
         showToast('Не удалось загрузить текущие настройки с сервера', 'error', 'Ошибка');
     }
 }
 
-// Сохранение обновленных порогов в базу данных
 async function saveSettings(event) {
     event.preventDefault();
 
@@ -50,7 +45,6 @@ async function saveSettings(event) {
     const red = thresholdsData.find(t => t.cvet.toLowerCase().includes('крас'));
 
     try {
-        // Обновляем зеленый порог в БД
         if (green) {
             await fetch(`${API}/porogisrochnosti/${green.id}`, {
                 method: 'PUT',
@@ -59,7 +53,6 @@ async function saveSettings(event) {
             });
         }
 
-        // Обновляем желтый порог в БД
         if (yellow) {
             await fetch(`${API}/porogisrochnosti/${yellow.id}`, {
                 method: 'PUT',
@@ -68,7 +61,6 @@ async function saveSettings(event) {
             });
         }
 
-        // Обновляем красный порог в БД
         if (red) {
             await fetch(`${API}/porogisrochnosti/${red.id}`, {
                 method: 'PUT',
@@ -77,7 +69,6 @@ async function saveSettings(event) {
             });
         }
 
-        // Сохраняем в кэш браузера для мгновенной перекраски на клиенте
         localStorage.setItem('customThresholds', JSON.stringify({
             yellowFrom: yellowFrom,
             yellowTo: yellowTo,

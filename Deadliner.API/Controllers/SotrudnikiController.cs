@@ -60,20 +60,16 @@ public class SotrudnikiController : ControllerBase
         if (string.IsNullOrWhiteSpace(dto.Parol) || dto.Parol.Trim().Length < 6)
             return BadRequest(new { message = "Пароль должен содержать не менее 6 символов" });
 
-        // Валидация и нормализация номера телефона
         string? normalizedPhone = _phoneService.NormalizePhone(dto.Telefon);
         if (!string.IsNullOrEmpty(dto.Telefon) && !_phoneService.IsValidBelarusPhone(dto.Telefon))
         {
             return BadRequest(new { message = "Некорректный номер телефона. Формат: +375 (XX) XXX-XX-XX" });
         }
 
-        // Проверка подтверждения номера телефона:
         if (!string.IsNullOrEmpty(normalizedPhone))
         {
-            // 1. Проверяем, был ли номер уже предварительно подтверждён через кнопку в интерфейсе (/api/auth/verify-code)
             bool isAlreadyVerified = _phoneService.IsPhoneVerified(normalizedPhone);
 
-            // 2. Если номер еще не подтвержден в кэше, но передан код — проверяем код
             if (!isAlreadyVerified)
             {
                 if (!string.IsNullOrEmpty(dto.VerificationCode))
@@ -93,14 +89,12 @@ public class SotrudnikiController : ControllerBase
 
         var cleanLogin = dto.Login.Trim().ToLower();
 
-        // Проверка уникальности логина
         bool loginExists = await _context.Sotrudniki.AnyAsync(s => s.Login.ToLower() == cleanLogin);
         if (loginExists)
         {
             return BadRequest(new { message = $"Пользователь с логином «{dto.Login.Trim()}» уже зарегистрирован" });
         }
 
-        // Проверка уникальности телефона
         if (!string.IsNullOrEmpty(normalizedPhone))
         {
             bool phoneExists = await _context.Sotrudniki.AnyAsync(s => s.Telefon == normalizedPhone);
@@ -110,7 +104,6 @@ public class SotrudnikiController : ControllerBase
             }
         }
 
-        // Создание учетной записи с хэшированием пароля PBKDF2
         var sotrudnik = new Sotrudnik
         {
             Fio = dto.Fio.Trim(),
@@ -153,7 +146,6 @@ public class SotrudnikiController : ControllerBase
                 return BadRequest(new { message = "Некорректный номер телефона" });
             }
 
-            // Проверяем уникальность телефона среди других сотрудников
             bool phoneConflict = await _context.Sotrudniki.AnyAsync(s => s.Id != id && s.Telefon == norm);
             if (phoneConflict)
             {
@@ -179,7 +171,6 @@ public class SotrudnikiController : ControllerBase
             existing.Login = updated.Login.Trim();
         }
 
-        // Хэширование пароля при смене
         if (!string.IsNullOrWhiteSpace(updated.Parol))
         {
             if (updated.Parol.Trim().Length < 6)
@@ -213,16 +204,15 @@ public class SotrudnikiController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
-        // Нельзя удалить главного администратора (Id = 1)
         if (id == 1)
         {
             return BadRequest(new { message = "Нельзя удалить учётную запись Главного Администратора" });
         }
 
         var sotrudnik = await _context.Sotrudniki.FindAsync(id);
-        if (sotrudnik == null) 
+        if (sotrudnik == null)
             return NotFound();
-            
+
         _context.Sotrudniki.Remove(sotrudnik);
         await _context.SaveChangesAsync();
         return NoContent();

@@ -1,20 +1,17 @@
-﻿const API = '/api';
+const API = '/api';
 
-let allOrders = [];          // Все загруженные заказы
-let filteredOrders = [];     // Отфильтрованные заказы
-let sortColumn = 'id';       // Текущая колонка сортировки
-let sortAsc = false;         // Новые заказы первыми
-let isSupervisorScope = false; // Режим отображения задач (личные или все по цеху)
+let allOrders = [];          
+let filteredOrders = [];     
+let sortColumn = 'id';       
+let sortAsc = false;         
+let isSupervisorScope = false; 
 
-// Состояние пагинации
 let currentPage = 1;
 let pageSize = 10;
 let totalPages = 1;
 
-// Таймер дебаунса для поиска
 let searchDebounceTimer = null;
 
-// Список заказчиков для фильтра
 let clientsList = [];
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -23,11 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     loadClientsForFilter();
     loadOrders();
     initTasksWidget(user);
+    initTasksWidgetState();
 });
-
-// ==========================================================================
-// 1. ВИДЖЕТ МИНИ-ДЕДЛАЙНОВ И ПЕРСОНАЛЬНЫХ ЗАДАЧ
-// ==========================================================================
 
 function initTasksWidget(user) {
     if (!user) return;
@@ -162,7 +156,6 @@ async function loadMyTasks(allForSupervisor = false) {
             `;
             grid.appendChild(card);
         });
-
     } catch (err) {
         console.error(err);
         grid.innerHTML = '<div class="tasks-empty" style="color:var(--status-red);">Не удалось загрузить персональные задачи</div>';
@@ -204,10 +197,6 @@ async function completeTaskFromWidget(stageId, stageName, orderId) {
     }
 }
 
-// ==========================================================================
-// 2. РЕЕСТР ЗАКАЗОВ В ПРОИЗВОДСТВЕ (ФИЛЬТРАЦИЯ, ПОИСК, СОРТИРОВКА, ПАГИНАЦИЯ)
-// ==========================================================================
-
 async function loadClientsForFilter() {
     try {
         const res = await fetch(`${API}/klienty`);
@@ -215,7 +204,7 @@ async function loadClientsForFilter() {
         clientsList = await res.json();
         const select = document.getElementById('clientFilter');
         if (!select) return;
-        
+
         select.innerHTML = '<option value="">Все заказчики</option>';
         clientsList.sort((a, b) => a.fioNazvanie.localeCompare(b.fioNazvanie, 'ru'));
         clientsList.forEach(c => {
@@ -256,7 +245,6 @@ async function loadOrders() {
             };
         });
 
-        // Обновляем виджеты оперативной статистики
         updateMetrics(allOrders);
 
         applyFilters();
@@ -273,12 +261,78 @@ function updateMetrics(orders) {
     const statYellow = document.getElementById('statYellow');
     const statRed = document.getElementById('statRed');
 
-    if (!statTotal) return;
+    if (statTotal) statTotal.textContent = orders.length;
+    if (statGreen) statGreen.textContent = orders.filter(o => o.colorClass === 'green' && o.status !== 'завершён' && o.status !== 'отгружен').length;
+    if (statYellow) statYellow.textContent = orders.filter(o => o.colorClass === 'yellow' && o.status !== 'завершён' && o.status !== 'отгружен').length;
+    if (statRed) statRed.textContent = orders.filter(o => o.colorClass === 'red' || o.status === 'просрочен').length;
 
-    statTotal.textContent = orders.length;
-    statGreen.textContent = orders.filter(o => o.colorClass === 'green' && o.status !== 'завершён' && o.status !== 'отгружен').length;
-    statYellow.textContent = orders.filter(o => o.colorClass === 'yellow' && o.status !== 'завершён' && o.status !== 'отгружен').length;
-    statRed.textContent = orders.filter(o => o.colorClass === 'red' || o.status === 'просрочен').length;
+    const badgeAll = document.getElementById('tabCountAll');
+    const badgeInWork = document.getElementById('tabCountInWork');
+    const badgeReady = document.getElementById('tabCountReady');
+    const badgeOverdue = document.getElementById('tabCountOverdue');
+    const badgeDone = document.getElementById('tabCountDone');
+
+    if (badgeAll) badgeAll.textContent = orders.length;
+    if (badgeInWork) badgeInWork.textContent = orders.filter(o => o.status === 'в работе').length;
+    if (badgeReady) badgeReady.textContent = orders.filter(o => o.status === 'готов к отгрузке').length;
+    if (badgeOverdue) badgeOverdue.textContent = orders.filter(o => o.status === 'просрочен' || (o.daysLeft < 0 && o.status !== 'завершён' && o.status !== 'отгружен')).length;
+    if (badgeDone) badgeDone.textContent = orders.filter(o => o.status === 'завершён' || o.status === 'отгружен').length;
+}
+
+function filterByUrgencyCard(color) {
+    const urgencySelect = document.getElementById('urgencyFilter');
+    if (!urgencySelect) return;
+
+    document.querySelectorAll('.stat-card.interactive').forEach(card => card.classList.remove('active-filter'));
+
+    if (urgencySelect.value === color && color !== '') {
+        urgencySelect.value = '';
+    } else {
+        urgencySelect.value = color;
+        if (color === '') {
+            document.getElementById('statCardTotal')?.classList.add('active-filter');
+        } else if (color === 'green') {
+            document.getElementById('statCardGreen')?.classList.add('active-filter');
+        } else if (color === 'yellow') {
+            document.getElementById('statCardYellow')?.classList.add('active-filter');
+        } else if (color === 'red') {
+            document.getElementById('statCardRed')?.classList.add('active-filter');
+        }
+    }
+
+    currentPage = 1;
+    applyFilters();
+}
+
+function toggleTasksWidget() {
+    const grid = document.getElementById('tasksGrid');
+    const icon = document.getElementById('iconToggleTasks');
+    const text = document.getElementById('textToggleTasks');
+    if (!grid) return;
+
+    const isHidden = grid.style.display === 'none';
+    if (isHidden) {
+        grid.style.display = 'grid';
+        if (text) text.textContent = 'Свернуть';
+        if (icon) icon.innerHTML = '<path d="M18 15l-6-6-6 6"/>';
+        localStorage.setItem('tasksWidgetCollapsed', 'false');
+    } else {
+        grid.style.display = 'none';
+        if (text) text.textContent = 'Развернуть';
+        if (icon) icon.innerHTML = '<path d="M6 9l6 6 6-6"/>';
+        localStorage.setItem('tasksWidgetCollapsed', 'true');
+    }
+}
+
+function initTasksWidgetState() {
+    if (localStorage.getItem('tasksWidgetCollapsed') === 'true') {
+        const grid = document.getElementById('tasksGrid');
+        const icon = document.getElementById('iconToggleTasks');
+        const text = document.getElementById('textToggleTasks');
+        if (grid) grid.style.display = 'none';
+        if (text) text.textContent = 'Развернуть';
+        if (icon) icon.innerHTML = '<path d="M6 9l6 6 6-6"/>';
+    }
 }
 
 function setQuickTab(status, tabBtn) {
@@ -387,7 +441,6 @@ function applyFilters() {
     const dateFromVal = document.getElementById('dateFrom')?.value || '';
     const dateToVal = document.getElementById('dateTo')?.value || '';
 
-    // Синхронизация активной вкладки табов со статусом
     document.querySelectorAll('#statusTabGroup .tab-btn').forEach(btn => {
         const s = btn.dataset.status;
         if (!statusVal && s === 'all') btn.classList.add('active');
@@ -395,7 +448,6 @@ function applyFilters() {
         else btn.classList.remove('active');
     });
 
-    // Отрисовка фишек активных фильтров (chips) и индикатора
     const activeChipsContainer = document.getElementById('activeFilterChips');
     const activeFiltersDot = document.getElementById('activeFiltersDot');
     let hasActiveFilters = false;
@@ -429,7 +481,6 @@ function applyFilters() {
     if (activeChipsContainer) activeChipsContainer.innerHTML = chipsHtml;
     if (activeFiltersDot) activeFiltersDot.style.display = hasActiveFilters ? 'inline-block' : 'none';
 
-    // Фильтрация массива заказов
     filteredOrders = allOrders.filter(order => {
         const clientName = (order.klient?.fioNazvanie ?? '').toLowerCase();
         const clientPhone = (order.klient?.telefon ?? '').toLowerCase();
@@ -453,7 +504,6 @@ function applyFilters() {
         return matchesSearch && matchesStatus && matchesUrgency && matchesClient && matchesDate;
     });
 
-    // Сортировка
     if (sortColumn) {
         filteredOrders.sort((a, b) => {
             let valA, valB;
@@ -479,7 +529,6 @@ function applyFilters() {
         });
     }
 
-    // Обновление индикаторов сортировки в заголовках таблицы (th)
     document.querySelectorAll('table.data-table th.sortable').forEach(th => {
         th.classList.remove('sorted-asc', 'sorted-desc');
     });
@@ -490,13 +539,11 @@ function applyFilters() {
         }
     }
 
-    // Обновление счётчиков
     const resultCountEl = document.getElementById('filterResultCount');
     const totalCountEl = document.getElementById('filterTotalCount');
     if (resultCountEl) resultCountEl.textContent = filteredOrders.length;
     if (totalCountEl) totalCountEl.textContent = allOrders.length;
 
-    // Пагинация
     const totalCount = filteredOrders.length;
     let pagedOrders = [];
     let startIdx = 0;
@@ -577,12 +624,10 @@ function renderPagination(totalCount, startIdx, endIdx) {
 
     let html = '';
 
-    // Кнопка «Первая»
     html += `<button class="pagination-btn" onclick="goToPage(1)" ${currentPage === 1 ? 'disabled' : ''} title="Первая страница">«</button>`;
-    // Кнопка «Назад»
+
     html += `<button class="pagination-btn" onclick="goToPage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''} title="Предыдущая страница">‹</button>`;
 
-    // Номера страниц (с умным сокращением)
     const pageWindow = 2;
     let prevShown = 0;
 
@@ -596,20 +641,48 @@ function renderPagination(totalCount, startIdx, endIdx) {
         }
     }
 
-    // Кнопка «Вперёд»
     html += `<button class="pagination-btn" onclick="goToPage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''} title="Следующая страница">›</button>`;
-    // Кнопка «Последняя»
+
     html += `<button class="pagination-btn" onclick="goToPage(${totalPages})" ${currentPage === totalPages ? 'disabled' : ''} title="Последняя страница">»</button>`;
 
     controlsEl.innerHTML = html;
 }
+
+function handleRowClick(e, orderId) {
+    if (e.target.closest('a, button, input, select, .action-dropdown, .action-cell')) {
+        return;
+    }
+    window.location.href = `order.html?id=${orderId}`;
+}
+
+function toggleActionMenu(event, orderId) {
+    event.stopPropagation();
+    const menu = document.getElementById(`action-menu-${orderId}`);
+    const btn = document.getElementById(`btn-more-${orderId}`);
+    const isShown = menu && menu.classList.contains('show');
+
+    document.querySelectorAll('.action-menu.show').forEach(m => m.classList.remove('show'));
+    document.querySelectorAll('.btn-action-more.active').forEach(b => b.classList.remove('active'));
+
+    if (!isShown && menu) {
+        menu.classList.add('show');
+        if (btn) btn.classList.add('active');
+    }
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.action-dropdown')) {
+        document.querySelectorAll('.action-menu.show').forEach(m => m.classList.remove('show'));
+        document.querySelectorAll('.btn-action-more.active').forEach(b => b.classList.remove('active'));
+    }
+});
 
 function renderTable(orders, totalCount) {
     const tbody = document.getElementById('ordersTable');
     tbody.innerHTML = '';
 
     if (orders.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-secondary); padding:40px; font-weight:500;">Заказов по заданным критериям не найдено</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; color:var(--text-secondary); padding:40px; font-weight:500;">Заказов по заданным критериям не найдено</td></tr>';
         return;
     }
 
@@ -619,50 +692,139 @@ function renderTable(orders, totalCount) {
 
     orders.forEach(order => {
         const isShipped = order.status === 'отгружен' || order.status === 'завершён';
-        const daysText = isShipped
-            ? 'Закрыт'
-            : (order.daysLeft < 0 ? `Просрочен на ${Math.abs(order.daysLeft)} дн.` : `${order.daysLeft} дн.`);
-
         const isMyOrder = currentUser.id && (order.idMenedzhera === currentUser.id);
         const canManageOrder = isSupervisor || isMyOrder;
+        const canShip = canManageOrder && (order.status === 'готов к отгрузке' || order.status === 'в работе');
 
-        const managerFio = order.menedzher?.fio ?? (order.idMenedzhera ? `Сотрудник #${order.idMenedzhera}` : 'Не назначен');
-        const managerRole = order.menedzher?.rol?.nazvanie ? ` • ${order.menedzher.rol.nazvanie}` : '';
+        const orderNum = order.nomerZakaza || (order.izdeliya?.[0]?.harakteristiki?.match(/Наряд:\s*([^;]+)/)?.[1]) || `#${order.id}`;
+
+        const datePriemaFormatted = formatDateDisplay(order.dataPriema);
+
+        const contract = order.nomerDogovora || (order.izdeliya?.[0]?.harakteristiki?.match(/Договор:\s*([^;]+)/)?.[1]) || '—';
+
+        const clientName = order.klient?.fioNazvanie ?? '—';
+        const managerFio = order.menedzher?.fio ?? '';
+
+        const mountOrQty = order.montazhSbor || (order.izdeliya?.[0]?.harakteristiki?.match(/Монтаж:\s*([^;]+)/)?.[1]) || (order.izdeliya?.[0]?.kolichestvo ? `${order.izdeliya[0].kolichestvo} шт` : '—');
+
+        const deadlineFormatted = formatDateDisplay(order.planDataOtgruzki);
+        const daysLeft = order.daysLeft;
+        const daysText = isShipped ? 'Закрыт' : (daysLeft < 0 ? `-${Math.abs(daysLeft)} дн.` : `${daysLeft} дн.`);
+
+        let stagesHtml = '<span style="color:var(--text-muted); font-size:12px;">—</span>';
+        if (order.etapyZakaza && order.etapyZakaza.length > 0) {
+            stagesHtml = '<div class="stage-pills-container">' + order.etapyZakaza.map(ez => {
+                const stageName = ez.etap?.nazvanie || `Этап ${ez.idEtapa}`;
+                const status = (ez.status || '').toLowerCase();
+                let pillClass = 'pending';
+                let icon = '';
+                if (status === 'завершён' || status === 'завершен') {
+                    pillClass = 'done';
+                    icon = '✓ ';
+                } else if (status === 'в работе') {
+                    pillClass = 'active';
+                    icon = '▶ ';
+                }
+                return `<span class="stage-mini-pill ${pillClass}" title="${escapeHtml(stageName)}: ${escapeHtml(ez.status || 'не начат')}">${icon}${escapeHtml(stageName)}</span>`;
+            }).join('') + '</div>';
+        }
+
+        const shipDateFormatted = order.factDataOtgruzki ? formatDateDisplay(order.factDataOtgruzki) : '—';
+
+        const address = order.klient?.adresObekta || '—';
+
+        const phone = order.klient?.telefon || '—';
 
         const row = document.createElement('tr');
+        row.className = 'table-row-clickable';
+        row.title = 'Нажмите, чтобы открыть карточку заказа';
+        row.onclick = (e) => handleRowClick(e, order.id);
+
         row.innerHTML = `
-            <td class="mono" style="font-weight:600; color:var(--text-main);">#${order.id}</td>
             <td>
-                <div style="font-weight:600; color:var(--text-main);">${escapeHtml(order.klient?.fioNazvanie ?? '—')}</div>
-                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                    <span>Менеджер: <strong>${escapeHtml(managerFio)}</strong>${escapeHtml(managerRole)}</span>
-                    ${isMyOrder ? `<span style="font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; background:var(--brand-primary-light); color:var(--brand-primary);">Вы</span>` : ''}
+                <span class="order-id-badge">${escapeHtml(orderNum)}</span>
+            </td>
+            <td class="mono" style="font-size:12.5px; color:var(--text-secondary); white-space:nowrap;">
+                ${datePriemaFormatted}
+            </td>
+            <td class="mono" style="font-size:12.5px; font-weight:600; color:var(--text-main);">
+                ${escapeHtml(contract)}
+            </td>
+            <td>
+                <div class="client-name-cell">
+                    <span style="font-weight:600; color:var(--text-main); font-size:13.5px;">${escapeHtml(clientName)}</span>
+                    ${managerFio ? `<span style="font-size:11px; color:var(--text-secondary);">Менеджер: ${escapeHtml(managerFio)}</span>` : ''}
                 </div>
             </td>
-            <td class="mono" style="color:var(--text-secondary); font-size:13px;">${order.dataPriema}</td>
-            <td class="mono" style="font-weight:600; font-size:13px;">${order.planDataOtgruzki}</td>
+            <td style="font-size:12.5px; font-weight:500;">
+                ${escapeHtml(mountOrQty)}
+            </td>
             <td>
-                <span class="urgency-indicator urgency-${isShipped ? 'green' : order.colorClass}">
+                <div class="urgency-indicator urgency-${isShipped ? 'green' : order.colorClass}" style="white-space:nowrap;">
                     <span class="dot"></span>
-                    <span>${daysText}</span>
-                </span>
+                    <span class="mono" style="font-weight:600;">${deadlineFormatted}</span>
+                    <span style="font-size:10.5px; color:var(--text-secondary); margin-left:3px;">(${daysText})</span>
+                </div>
             </td>
             <td>
-                <span style="font-size:13px; font-weight:600; color:${getStatusColor(order.status)};">${order.status}</span>
+                ${stagesHtml}
             </td>
-            <td>
-                <div class="action-row">
-                    <a class="btn-table-action action-purple" href="items.html?zakazId=${order.id}">Изделия</a>
-                    <a class="btn-table-action action-blue" href="stages.html?zakazId=${order.id}">Маршрут</a>
-                    <a class="btn-table-action action-slate" href="audit.html?zakazId=${order.id}">Аудит</a>
-                    ${canManageOrder ? `
-                        <a class="btn-table-action action-blue" href="order.html?id=${order.id}">Изменить</a>
-                        <button class="btn-table-action action-amber" onclick="openStatusModal(${order.id}, '${escapeHtml(order.status)}')">Статус</button>
-                        ${(order.status === 'готов к отгрузке' || order.status === 'в работе') ? `
-                            <button class="btn-table-action action-emerald" onclick="shipOrder(${order.id}, '${escapeHtml(order.klient?.fioNazvanie ?? '')}')">Отгрузить</button>
-                        ` : ''}
-                        <button class="btn-table-action action-rose" onclick="deleteOrder(${order.id})">Удалить</button>
-                    ` : ''}
+            <td class="mono" style="font-size:12.5px; font-weight:600; white-space:nowrap; color:${order.factDataOtgruzki ? 'var(--status-green)' : 'var(--text-secondary)'};">
+                ${shipDateFormatted}
+            </td>
+            <td style="font-size:12px; color:var(--text-secondary); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(address)}">
+                ${escapeHtml(address)}
+            </td>
+            <td class="mono" style="font-size:12px; white-space:nowrap;">
+                ${escapeHtml(phone)}
+            </td>
+            <td style="text-align: right;" onclick="event.stopPropagation();">
+                <div class="action-cell">
+                    <a class="btn-action-primary" href="order.html?id=${order.id}" title="Открыть карточку заказа">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        <span>Открыть</span>
+                    </a>
+
+                    ${canManageOrder ? (canShip ? `
+                        <button class="btn-action-status btn-action-ship" onclick="shipOrder(${order.id}, '${escapeHtml(clientName)}')" title="Быстрая отгрузка готовой продукции">
+                            <span>Отгрузить</span>
+                        </button>
+                    ` : `
+                        <button class="btn-action-status" onclick="openStatusModal(${order.id}, '${escapeHtml(order.status)}')" title="Сменить статус заказа">
+                            <span>Статус</span>
+                        </button>
+                    `) : ''}
+
+                    <div class="action-dropdown">
+                        <button type="button" class="btn-action-more" id="btn-more-${order.id}" onclick="toggleActionMenu(event, ${order.id})" title="Все действия с заказом">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
+                        </button>
+                        <div class="action-menu" id="action-menu-${order.id}">
+                            <a href="order.html?id=${order.id}" class="action-menu-item">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                <span>Параметры заказа</span>
+                            </a>
+                            <a href="items.html?zakazId=${order.id}" class="action-menu-item">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                <span>Изделия заказа</span>
+                            </a>
+                            <a href="stages.html?zakazId=${order.id}" class="action-menu-item">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                                <span>Техмаршрут цеха</span>
+                            </a>
+                            <a href="audit.html?zakazId=${order.id}" class="action-menu-item">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+                                <span>Журнал изменений</span>
+                            </a>
+                            ${canManageOrder ? `
+                                <div class="action-menu-divider"></div>
+                                <button type="button" class="action-menu-item action-menu-danger" onclick="deleteOrder(${order.id})">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                    <span>Удалить заказ</span>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
                 </div>
             </td>
         `;
@@ -819,7 +981,21 @@ function exportToCSV() {
     showToast('Отчёт успешно экспортирован в CSV файл', 'success');
 }
 
-// Вспомогательные функции форматирования
+function exportToExcel() {
+    const status = currentFilter || '';
+    const search = document.getElementById('searchOrdersInput')?.value || '';
+    const url = `${API}/export/schedule?status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}`;
+
+    showToast('Формирование графика производства в Excel...', 'info');
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `График_производства_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+
 function formatDateDisplay(dateStr) {
     if (!dateStr) return '—';
     const parts = dateStr.split('-');
@@ -846,10 +1022,6 @@ function getNoun(number, one, two, five) {
     if (n >= 2 && n <= 4) return two;
     return five;
 }
-
-// ==========================================================================
-// 8. ИНТЕГРАЦИЯ С 1С: ИМПОРТ ИЗ EXCEL (.XLS / .XLSX)
-// ==========================================================================
 
 let parsed1CItems = [];
 
@@ -896,6 +1068,7 @@ async function parse1CFile() {
 
     const file = fileInput.files[0];
     const defaultDays = document.getElementById('importProdDays')?.value || 14;
+    const password = document.getElementById('importExcelPassword')?.value || '3573';
 
     const btnParse = document.getElementById('btnParse1C');
     if (btnParse) {
@@ -907,14 +1080,19 @@ async function parse1CFile() {
     formData.append('file', file);
 
     try {
-        const response = await fetch(`${API}/import1c/preview?defaultProdDays=${defaultDays}`, {
+        const queryParams = new URLSearchParams({
+            defaultProdDays: defaultDays,
+            password: password
+        });
+
+        const response = await fetch(`${API}/import1c/preview?${queryParams.toString()}`, {
             method: 'POST',
             body: formData
         });
 
         if (!response.ok) {
             const err = await response.json();
-            throw new Error(err.message || 'Ошибка обработки файла 1С');
+            throw new Error(err.message || 'Ошибка обработки файла Excel');
         }
 
         parsed1CItems = await response.json();
@@ -926,14 +1104,13 @@ async function parse1CFile() {
 
         showToast(`Файл успешно прочитан! Найдено ${parsed1CItems.length} нарядов.`, 'success');
 
-        // Переключаем отображение на предпросмотр
         document.getElementById('importStepUpload').style.display = 'none';
         document.getElementById('importStepPreview').style.display = 'flex';
 
         render1CPreviewTable();
     } catch (err) {
         console.error(err);
-        showToast(err.message || 'Ошибка связи с сервером', 'error', 'Ошибка 1С');
+        showToast(err.message || 'Ошибка связи с сервером', 'error', 'Ошибка Excel');
         if (btnParse) {
             btnParse.disabled = false;
             btnParse.innerHTML = '<span>Распознать</span>';
@@ -948,6 +1125,11 @@ function render1CPreviewTable() {
     tbody.innerHTML = '';
     const newClientsCount = parsed1CItems.filter(i => !i.isExistingClient).length;
 
+    const sheetNameEl = document.getElementById('previewSheetName');
+    if (sheetNameEl && parsed1CItems.length > 0) {
+        sheetNameEl.textContent = parsed1CItems[0].sheetName || '26';
+    }
+
     document.getElementById('previewTotalCount').textContent = parsed1CItems.length;
     document.getElementById('previewNewClientsCount').textContent = newClientsCount;
 
@@ -955,56 +1137,64 @@ function render1CPreviewTable() {
         const tr = document.createElement('tr');
 
         const clientBadge = item.isExistingClient
-            ? `<span style="display:inline-block; font-size:11px; font-weight:600; padding:2px 6px; border-radius:4px; background:#eff6ff; color:#2563eb; margin-left:6px;" title="Контрагент уже есть в базе">В базе</span>`
-            : `<span style="display:inline-block; font-size:11px; font-weight:600; padding:2px 6px; border-radius:4px; background:#ecfdf5; color:#059669; margin-left:6px;" title="Будет автоматически создан новый контрагент">+ Новый</span>`;
+            ? `<span style="display:inline-block; font-size:10px; font-weight:600; padding:1px 5px; border-radius:4px; background:#eff6ff; color:#2563eb; margin-left:5px;" title="Контрагент уже есть в базе">В базе</span>`
+            : `<span style="display:inline-block; font-size:10px; font-weight:600; padding:1px 5px; border-radius:4px; background:#ecfdf5; color:#059669; margin-left:5px;" title="Будет автоматически создан">+ Новый</span>`;
 
-        const amountFormatted = Number(item.amount).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        const currencyBadge = item.currency === 'BYN' ? BEL_RUBLE_SVG : `<span class="mono" style="font-size:11px;">${item.currency}</span>`;
+        const stagesHtml = (item.requiredStages && item.requiredStages.length > 0)
+            ? `<div style="display:flex; flex-wrap:wrap; gap:3px; max-width:180px;">` +
+              item.requiredStages.map(s => {
+                  const status = item.stageStatuses?.[s] || '';
+                  const isDone = status === '+' || status.includes('со склада');
+                  const isWork = status.toLowerCase() === 'вр';
+                  const bg = isDone ? '#ecfdf5' : (isWork ? '#e0f2fe' : '#f1f5f9');
+                  const col = isDone ? '#059669' : (isWork ? '#0284c7' : '#64748b');
+                  const border = isDone ? '#a7f3d0' : (isWork ? '#bae6fd' : '#e2e8f0');
+                  const mark = isDone ? '✓ ' : (isWork ? '▶ ' : '');
+                  return `<span style="font-size:10px; font-weight:600; padding:1px 5px; border-radius:3px; background:${bg}; color:${col}; border:1px solid ${border};" title="${escapeHtml(s)}: ${escapeHtml(status || 'не начат')}">${mark}${escapeHtml(s)}</span>`;
+              }).join('') +
+              `</div>`
+            : `<span style="color:var(--text-muted); font-size:11px;">все этапы</span>`;
 
-        const shipDateBadge = item.hasExplicitShipDate
-            ? `<div style="font-size: 10px; font-weight: 600; color: var(--status-green); margin-top: 2px;">✔ из файла 1С</div>`
-            : `<div style="font-size: 10px; font-weight: 600; color: #d97706; margin-top: 2px;">⏱ норматив (+14дн)</div>`;
-
-        const productHtml = item.productName
-            ? `<div style="font-weight: 700; color: var(--brand-primary); font-size: 12px; margin-bottom: 2px;">📦 ${escapeHtml(item.productName)}</div>`
-            : '';
-
-        const contractHtml = item.contract
-            ? `<div style="font-size: 11.5px; color: var(--text-secondary); max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.contract)}">${escapeHtml(item.contract)}</div>`
-            : '<span style="color:var(--text-muted); font-size:11px;">—</span>';
-
-        const addressHtml = item.address
-            ? `<div style="font-size: 12px; color: var(--text-main); font-weight: 500; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(item.address)}">📍 ${escapeHtml(item.address)}</div>`
-            : `<span style="color: var(--text-muted); font-size: 12px;">—</span>`;
+        const shipDateVal = item.factShipDate ? formatDateDisplay(item.factShipDate) : '—';
+        const addressText = item.address || '—';
+        const phoneText = item.phone || '—';
 
         tr.innerHTML = `
             <td style="text-align: center;">
                 <input type="checkbox" class="row-checkbox-1c" data-index="${index}" ${item.selected ? 'checked' : ''} onchange="update1CItemSelected(${index}, this.checked)">
             </td>
-            <td class="mono" style="font-weight: 700; color: var(--text-main);">
+            <td class="mono" style="font-weight: 700; color: var(--text-main); font-size: 13px;">
                 ${escapeHtml(item.docNumber || '—')}
             </td>
+            <td class="mono" style="font-size: 12.5px; color: var(--text-secondary); white-space: nowrap;">
+                ${formatDateDisplay(item.orderDate)}
+            </td>
+            <td class="mono" style="font-size: 12.5px; font-weight: 600; color: var(--text-main);">
+                ${escapeHtml(item.contract || '—')}
+            </td>
             <td>
-                <span style="font-weight: 600;">${escapeHtml(item.clientName)}</span>
+                <span style="font-weight: 600; font-size: 13px;">${escapeHtml(item.clientName)}</span>
                 ${clientBadge}
+                ${item.productName ? `<div style="font-size:11.5px; color:var(--brand-primary); margin-top:2px;">📦 ${escapeHtml(item.productName)}</div>` : ''}
             </td>
-            <td class="mono" style="font-size: 13px; color: var(--text-secondary);">
-                ${item.orderDate}
+            <td style="font-size: 12.5px;">
+                ${escapeHtml(item.quantityOrMount || '—')}
             </td>
             <td>
-                <input type="date" class="form-control mono" style="padding: 4px 8px; font-size: 12px; height: 30px; width: 130px;" 
+                <input type="date" class="form-control mono" style="padding: 4px 8px; font-size: 12px; height: 30px; width: 125px;" 
                        value="${item.planShipDate}" onchange="update1CItemPlanDate(${index}, this.value)">
-                ${shipDateBadge}
-            </td>
-            <td class="mono" style="font-weight: 600; font-size: 13px;">
-                ${amountFormatted}&nbsp;${currencyBadge}
             </td>
             <td>
-                ${productHtml}
-                ${contractHtml}
+                ${stagesHtml}
             </td>
-            <td>
-                ${addressHtml}
+            <td class="mono" style="font-size: 12.5px; font-weight: 600; white-space: nowrap; color:${item.factShipDate ? 'var(--status-green)' : 'var(--text-secondary)'};">
+                ${shipDateVal}
+            </td>
+            <td style="font-size: 12px; color: var(--text-secondary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(addressText)}">
+                ${escapeHtml(addressText)}
+            </td>
+            <td class="mono" style="font-size: 12px; white-space: nowrap;">
+                ${escapeHtml(phoneText)}
             </td>
         `;
 
@@ -1096,7 +1286,6 @@ async function execute1CImport() {
         closeImport1CModal();
         showToast(result.message || `Успешно импортировано ${result.totalImported} заказов!`, 'success', 'Импорт из 1С завершён');
 
-        // Перезагружаем реестр и персональные виджеты
         loadOrders();
         loadMyTasks(isSupervisorScope);
     } catch (err) {
