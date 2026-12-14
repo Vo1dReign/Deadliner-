@@ -8,7 +8,8 @@ let allEmployees = [];
 let allCatalogStages = [];
 let currentOrder = null;
 
-document.addEventListener('DOMContentLoaded', () => {
+let workshopRole;
+document.addEventListener('DOMContentLoaded', async () => {
     const user = showUserInfo();
     applyRoleRules(user);
 
@@ -19,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     document.getElementById('orderTitle').textContent = `Технологический маршрут заказа №${zakazId}`;
+    workshopRole = await loadRoleOptions('selectStageRole');
     loadEmployees();
     loadCatalogStages();
     loadStages();
@@ -137,7 +139,7 @@ function renderTable(stages) {
     stages.forEach((item, index) => {
         const isDone = item.status === 'завершён';
         const isDirectAssignee = item.idSotrudnika === user.id;
-        const isRoleMatch = !item.idSotrudnika && (!item.etap?.idRoliOtvetstvennogo || item.etap?.idRoliOtvetstvennogo === user.idRoli);
+        const isRoleMatch = !item.idSotrudnika && (item.etap?.idRoliOtvetstvennogo ?? workshopRole) === user.idRoli;
         const canComplete = isSupervisor || isDirectAssignee || isRoleMatch;
 
         let deadlineBadge = `<span class="mono">${formatDateDisplay(item.planData)}</span>`;
@@ -162,7 +164,7 @@ function renderTable(stages) {
         }
 
         const requiredRoleName = item.etap?.rolOtvetstvennogo?.nazvanie ?? 'Сотрудник цеха';
-        const assigneeFio = item.sotrudnik?.fio ?? '<span style="color:#d97706;">Не назначен</span>';
+        const assigneeFio = htmlText(item.sotrudnik?.fio) || '<span style="color:#d97706;">Не назначен</span>';
 
         let actionBtns = [];
         if (isDone) {
@@ -266,6 +268,16 @@ async function deleteStageFromOrder(stageId, stageName) {
 function openAddStageModal() {
     const nameInput = document.getElementById('inputStageName');
     nameInput.value = '';
+    const role = document.getElementById('selectStageRole');
+    role.disabled = false;
+    role.value = workshopRole;
+    nameInput.oninput = () => {
+        const name = nameInput.value.trim().toLowerCase();
+        const match = allCatalogStages.find(stage => stage.nazvanie.toLowerCase() === name);
+        role.disabled = !!match;
+        if (match) role.value = match.idRoliOtvetstvennogo ?? workshopRole;
+        onStageRoleChange();
+    };
 
     const datalist = document.getElementById('stagesHistoryList');
     datalist.innerHTML = '';
@@ -299,15 +311,8 @@ function onStageRoleChange() {
     const assigneeSelect = document.getElementById('selectStageAssignee');
     assigneeSelect.innerHTML = '<option value="">-- Не назначен (назначить позже) --</option>';
 
-    const isWorkshop = roleId === 3;
 
-    const filtered = allEmployees.filter(emp => {
-        if (isWorkshop) {
-            return emp.idRoli === 3 || (emp.rol && emp.rol.nazvanie === 'Сотрудник цеха');
-        } else {
-            return emp.idRoli === roleId || (emp.idRoli !== 3 && (!emp.rol || emp.rol.nazvanie !== 'Сотрудник цеха'));
-        }
-    });
+    const filtered = allEmployees.filter(emp => emp.idRoli === roleId);
 
     filtered.forEach(emp => {
         const opt = document.createElement('option');
@@ -381,16 +386,10 @@ function openAssignModal(stageId) {
     const select = document.getElementById('assignEmployeeSelect');
     select.innerHTML = '<option value="">-- Выберите исполнителя --</option>';
 
-    const reqRole = stage.etap?.idRoliOtvetstvennogo ?? 3;
-    const isWorkshopOperation = reqRole === 3;
+    const reqRole = stage.etap?.idRoliOtvetstvennogo ?? workshopRole;
+    const isWorkshopOperation = reqRole === workshopRole;
 
-    const filteredEmployees = allEmployees.filter(emp => {
-        if (isWorkshopOperation) {
-            return emp.idRoli === 3 || (emp.rol && emp.rol.nazvanie === 'Сотрудник цеха');
-        } else {
-            return emp.idRoli !== 3 && (!emp.rol || emp.rol.nazvanie !== 'Сотрудник цеха');
-        }
-    });
+    const filteredEmployees = allEmployees.filter(emp => emp.idRoli === reqRole);
 
     if (filteredEmployees.length === 0) {
         const warningOpt = document.createElement('option');

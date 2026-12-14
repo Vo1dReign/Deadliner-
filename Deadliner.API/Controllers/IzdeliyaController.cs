@@ -25,6 +25,13 @@ public class IzdeliyaController : ControllerBase
         return Ok(items);
     }
 
+    private async Task<bool> CanEdit(int orderId)
+    {
+        var employeeId = int.Parse(User.Identity!.Name!);
+        return User.IsInRole("Администратор") || User.IsInRole("Начальник производства") ||
+            await _db.Zakazy.AnyAsync(z => z.Id == orderId && z.IdMenedzhera == employeeId);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] Izdelie item)
     {
@@ -57,6 +64,8 @@ public class IzdeliyaController : ControllerBase
             item.Kolichestvo = 1;
         }
 
+        if (!await CanEdit(item.ZakazId)) return Forbid();
+        item.IdZakaza = item.ZakazId;
         item.Zakaz = null;
 
         _db.Izdeliya.Add(item);
@@ -70,6 +79,8 @@ public class IzdeliyaController : ControllerBase
         var existing = await _db.Izdeliya.FindAsync(id);
         if (existing == null) return NotFound();
 
+        if (!await CanEdit(existing.ZakazId)) return Forbid();
+        if (string.IsNullOrWhiteSpace(item.Naimenovanie)) return BadRequest();
         existing.Naimenovanie = item.Naimenovanie;
         existing.Kolichestvo = item.Kolichestvo > 0 ? item.Kolichestvo : 1;
         existing.Harakteristiki = item.Harakteristiki;
@@ -84,6 +95,7 @@ public class IzdeliyaController : ControllerBase
         var item = await _db.Izdeliya.FindAsync(id);
         if (item == null) return NotFound();
 
+        if (!await CanEdit(item.ZakazId)) return Forbid();
         _db.Izdeliya.Remove(item);
         await _db.SaveChangesAsync();
         return Ok();

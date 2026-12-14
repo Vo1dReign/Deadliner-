@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function initTasksWidget(user) {
     if (!user) return;
 
-    const isSupervisor = user.idRoli === 1 || (user.rol && user.rol.nazvanie && user.rol.nazvanie.toLowerCase().includes('начальник'));
+    const isSupervisor = user.rol === 'Администратор' || user.rol?.toLowerCase().includes('начальник');
     const toggleGroup = document.getElementById('supervisorToggleGroup');
 
     if (isSupervisor && toggleGroup) {
@@ -224,12 +224,9 @@ async function loadOrders() {
         if (!response.ok) throw new Error('Ошибка загрузки заказов');
 
         const rawOrders = await response.json();
-        const thresh = JSON.parse(localStorage.getItem('customThresholds')) || { redDays: 2, yellowFrom: 3, yellowTo: 7 };
-        const today = new Date();
-
+        const thresh = await currentThresholds();
         allOrders = rawOrders.map(order => {
-            const shipDate = new Date(order.planDataOtgruzki);
-            const daysLeft = Math.ceil((shipDate - today) / (1000 * 60 * 60 * 24));
+            const daysLeft = remainingDays(order.planDataOtgruzki);
 
             let colorClass = 'green';
             if (daysLeft <= thresh.redDays) {
@@ -255,6 +252,18 @@ async function loadOrders() {
     }
 }
 
+function isClosed(o) {
+    return !!o.factDataOtgruzki || ['завершён', 'отгружен'].includes(o.status);
+}
+
+function isOverdue(o) {
+    return !isClosed(o) && (o.daysLeft < 0 || o.status === 'просрочен');
+}
+
+function matchesColor(o, color) {
+    return !isClosed(o) && (isOverdue(o) ? 'red' : o.colorClass) === color;
+}
+
 function updateMetrics(orders) {
     const statTotal = document.getElementById('statTotal');
     const statGreen = document.getElementById('statGreen');
@@ -262,9 +271,9 @@ function updateMetrics(orders) {
     const statRed = document.getElementById('statRed');
 
     if (statTotal) statTotal.textContent = orders.length;
-    if (statGreen) statGreen.textContent = orders.filter(o => o.colorClass === 'green' && o.status !== 'завершён' && o.status !== 'отгружен').length;
-    if (statYellow) statYellow.textContent = orders.filter(o => o.colorClass === 'yellow' && o.status !== 'завершён' && o.status !== 'отгружен').length;
-    if (statRed) statRed.textContent = orders.filter(o => o.colorClass === 'red' || o.status === 'просрочен').length;
+    if (statGreen) statGreen.textContent = orders.filter(o => matchesColor(o, 'green')).length;
+    if (statYellow) statYellow.textContent = orders.filter(o => matchesColor(o, 'yellow')).length;
+    if (statRed) statRed.textContent = orders.filter(o => matchesColor(o, 'red')).length;
 
     const badgeAll = document.getElementById('tabCountAll');
     const badgeInWork = document.getElementById('tabCountInWork');
@@ -275,8 +284,8 @@ function updateMetrics(orders) {
     if (badgeAll) badgeAll.textContent = orders.length;
     if (badgeInWork) badgeInWork.textContent = orders.filter(o => o.status === 'в работе').length;
     if (badgeReady) badgeReady.textContent = orders.filter(o => o.status === 'готов к отгрузке').length;
-    if (badgeOverdue) badgeOverdue.textContent = orders.filter(o => o.status === 'просрочен' || (o.daysLeft < 0 && o.status !== 'завершён' && o.status !== 'отгружен')).length;
-    if (badgeDone) badgeDone.textContent = orders.filter(o => o.status === 'завершён' || o.status === 'отгружен').length;
+    if (badgeOverdue) badgeOverdue.textContent = orders.filter(isOverdue).length;
+    if (badgeDone) badgeDone.textContent = orders.filter(isClosed).length;
 }
 
 function filterByUrgencyCard(color) {
@@ -489,12 +498,15 @@ function applyFilters() {
 
         const matchesSearch = !searchVal || 
             clientName.includes(searchVal) || 
-            orderIdStr.includes(searchVal) || 
+            orderIdStr.includes(searchVal) ||
+            (order.nomerZakaza ?? '').toLowerCase().includes(searchVal) ||
+            (order.nomerDogovora ?? '').toLowerCase().includes(searchVal) ||
             clientPhone.includes(searchVal) ||
             managerName.includes(searchVal);
 
-        const matchesStatus = !statusVal || order.status === statusVal;
-        const matchesUrgency = !urgencyVal || order.colorClass === urgencyVal;
+        const matchesStatus = !statusVal || (statusVal === 'просрочен' ? isOverdue(order)
+            : statusVal === 'завершён' ? isClosed(order) : order.status === statusVal);
+        const matchesUrgency = !urgencyVal || matchesColor(order, urgencyVal);
         const matchesClient = !clientVal || order.idKlienta == clientVal;
 
         let matchesDate = true;
@@ -691,7 +703,7 @@ function renderTable(orders, totalCount) {
     const isSupervisor = isAdmin || (currentUser.rol && currentUser.rol.toLowerCase().includes('начальник'));
 
     orders.forEach(order => {
-        const isShipped = order.status === 'отгружен' || order.status === 'завершён';
+        const isShipped = isClosed(order);
         const isMyOrder = currentUser.id && (order.idMenedzhera === currentUser.id);
         const canManageOrder = isSupervisor || isMyOrder;
         const canShip = canManageOrder && (order.status === 'готов к отгрузке' || order.status === 'в работе');
@@ -959,41 +971,45 @@ function openCreate() {
     window.location.href = 'order.html';
 }
 
-function exportToCSV() {
-    if (!allOrders || allOrders.length === 0) {
-        showToast('Нет данных для выгрузки в CSV', 'warning');
-        return;
-    }
-
-    let csvContent = "\uFEFFНомер заказа;Клиент;Дата приёма;Плановая отгрузка;Осталось дней;Статус\r\n";
-
-    allOrders.forEach(o => {
-        const client = (o.klient?.fioNazvanie ?? '—').replace(/;/g, ' ');
-        csvContent += `${o.id};"${client}";${o.dataPriema};${o.planDataOtgruzki};${o.daysLeft};${o.status}\r\n`;
-    });
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10);
-    link.href = URL.createObjectURL(blob);
-    link.download = `DeadLiner_Orders_${dateStr}.csv`;
-    link.click();
-    showToast('Отчёт успешно экспортирован в CSV файл', 'success');
-}
-
-function exportToExcel() {
-    const status = currentFilter || '';
-    const search = document.getElementById('searchOrdersInput')?.value || '';
-    const url = `${API}/export/schedule?status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}`;
-
-    showToast('Формирование графика производства в Excel...', 'info');
-
+function downloadReport(blob, name) {
     const link = document.createElement('a');
-    link.href = url;
-    link.download = `График_производства_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+function exportToCSV() {
+    if (!filteredOrders.length) return showToast('Нет заказов для выгрузки', 'warning');
+    function csvField(value) {
+        const text = String(value ?? '').replaceAll('"', '""');
+        return '"' + (/^\s*[=+@-]/.test(text) ? "'" : '') + text + '"';
+    }
+    const rows = filteredOrders.map(o => [
+        csvField(o.nomerZakaza || o.id), csvField(o.klient?.fioNazvanie),
+        o.dataPriema, o.planDataOtgruzki, o.daysLeft, csvField(o.status)
+    ].join(';'));
+    const header = "\uFEFFНомер заказа;Клиент;Дата приёма;Плановая отгрузка;Осталось дней;Статус";
+    downloadReport(new Blob([[header, ...rows].join("\r\n")], { type: 'text/csv;charset=utf-8;' }),
+        `DeadLiner_Orders_${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+async function exportToExcel() {
+    const ids = filteredOrders.map(order => order.id);
+    if (!ids.length) return showToast('Нет заказов для выгрузки', 'warning');
+    showToast('Формирование графика производства в Excel...', 'info');
+    try {
+        const response = await fetch(`${API}/export/schedule`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(ids)
+        });
+        if (!response.ok) throw new Error();
+        downloadReport(await response.blob(), `График_производства_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+        showToast('Не удалось выгрузить Excel. Проверьте соединение и повторите попытку.', 'error');
+    }
 }
 
 function formatDateDisplay(dateStr) {
@@ -1068,7 +1084,7 @@ async function parse1CFile() {
 
     const file = fileInput.files[0];
     const defaultDays = document.getElementById('importProdDays')?.value || 14;
-    const password = document.getElementById('importExcelPassword')?.value || '3573';
+    const password = document.getElementById('importExcelPassword')?.value || '';
 
     const btnParse = document.getElementById('btnParse1C');
     if (btnParse) {
@@ -1078,11 +1094,12 @@ async function parse1CFile() {
 
     const formData = new FormData();
     formData.append('file', file);
+    if (password) formData.append('filePassword', password);
 
     try {
         const queryParams = new URLSearchParams({
             defaultProdDays: defaultDays,
-            password: password
+
         });
 
         const response = await fetch(`${API}/import1c/preview?${queryParams.toString()}`, {
@@ -1181,7 +1198,7 @@ function render1CPreviewTable() {
                 ${escapeHtml(item.quantityOrMount || '—')}
             </td>
             <td>
-                <input type="date" class="form-control mono" style="padding: 4px 8px; font-size: 12px; height: 30px; width: 125px;" 
+                <input type="date" class="form-control mono" style="padding: 4px 8px; font-size: 12px; height: 30px; width: 145px;"
                        value="${item.planShipDate}" onchange="update1CItemPlanDate(${index}, this.value)">
             </td>
             <td>
@@ -1283,6 +1300,7 @@ async function execute1CImport() {
         }
 
         const result = await response.json();
+        if (!result.success) throw new Error(result.message);
         closeImport1CModal();
         showToast(result.message || `Успешно импортировано ${result.totalImported} заказов!`, 'success', 'Импорт из 1С завершён');
 

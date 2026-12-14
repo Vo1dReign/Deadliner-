@@ -1,4 +1,4 @@
-﻿const API = '/api';
+const API = '/api';
 
 let thresholdsData = [];
 
@@ -40,41 +40,13 @@ async function saveSettings(event) {
     const yellowTo = parseInt(document.getElementById('yellowTo').value);
     const redDays = parseInt(document.getElementById('redDays').value);
 
-    const green = thresholdsData.find(t => t.cvet.toLowerCase().includes('зел'));
-    const yellow = thresholdsData.find(t => t.cvet.toLowerCase().includes('жёл') || t.cvet.toLowerCase().includes('жел'));
-    const red = thresholdsData.find(t => t.cvet.toLowerCase().includes('крас'));
-
+    if (yellowFrom !== redDays + 1 || yellowTo < yellowFrom || greenDays !== yellowTo) {
+        showToast('Диапазоны должны идти подряд, без пропусков и пересечений', 'warning');
+        return;
+    }
     try {
-        if (green) {
-            await fetch(`${API}/porogisrochnosti/${green.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: green.id, cvet: green.cvet, dneyOt: greenDays + 1, dneyDo: 999 })
-            });
-        }
-
-        if (yellow) {
-            await fetch(`${API}/porogisrochnosti/${yellow.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: yellow.id, cvet: yellow.cvet, dneyOt: yellowFrom, dneyDo: yellowTo })
-            });
-        }
-
-        if (red) {
-            await fetch(`${API}/porogisrochnosti/${red.id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: red.id, cvet: red.cvet, dneyOt: -999, dneyDo: redDays })
-            });
-        }
-
-        localStorage.setItem('customThresholds', JSON.stringify({
-            yellowFrom: yellowFrom,
-            yellowTo: yellowTo,
-            redDays: redDays
-        }));
-
+        const response = await fetch(API + '/porogisrochnosti?' + new URLSearchParams({redDays, yellowTo}), {method: 'PUT'});
+        if (!response.ok) throw new Error('Ошибка сохранения');
         showToast('Параметры срочности успешно сохранены!', 'success', 'Сохранено');
         setTimeout(() => {
             window.location.href = 'index.html';

@@ -218,6 +218,7 @@ public class ZakazyController : ControllerBase
         if (existing == null)
             return NotFound(new { message = "Заказ не найден" });
 
+        if (HttpContext != null) dto.SotrudnikId = int.Parse(User.Identity!.Name!);
         if (dto.SotrudnikId.HasValue)
         {
             var user = await _context.Sotrudniki.Include(s => s.Rol).FirstOrDefaultAsync(s => s.Id == dto.SotrudnikId.Value);
@@ -230,6 +231,15 @@ public class ZakazyController : ControllerBase
         }
 
         var changes = new List<string>();
+
+        if (dto.SummaPredoplaty < 0 || dto.PlanDataOtgruzki < existing.DataPriema)
+            return BadRequest(new { message = "Проверьте сумму аванса и дату отгрузки" });
+
+        if ((dto.UpdatePaymentDate || dto.DataOplaty.HasValue) && dto.DataOplaty != existing.DataOplaty)
+        {
+            changes.Add($"дата оплаты: {existing.DataOplaty:dd.MM.yyyy} → {dto.DataOplaty:dd.MM.yyyy}");
+            existing.DataOplaty = dto.DataOplaty;
+        }
 
         int? newClientId = dto.IdKlienta ?? dto.KlientId;
         if (newClientId.HasValue && newClientId.Value != existing.IdKlienta)
@@ -310,6 +320,7 @@ public class ZakazyController : ControllerBase
         if (zakaz == null)
             return NotFound();
 
+        if (HttpContext != null) req.SotrudnikId = int.Parse(User.Identity!.Name!);
         if (req.SotrudnikId.HasValue)
         {
             var user = await _context.Sotrudniki.Include(s => s.Rol).FirstOrDefaultAsync(s => s.Id == req.SotrudnikId.Value);
@@ -363,6 +374,7 @@ public class ZakazyController : ControllerBase
         if (zakaz == null)
             return NotFound();
 
+        if (HttpContext != null) sotrudnikId = int.Parse(User.Identity!.Name!);
         if (!sotrudnikId.HasValue)
         {
             return StatusCode(401, new { message = "Требуется авторизация сотрудника для удаления заказа." });
@@ -391,7 +403,22 @@ public class ZakazyController : ControllerBase
         return NoContent();
     }
 
-        [HttpGet("stats")]
+    [HttpGet("workshop")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+    public async Task<IActionResult> Workshop()
+    {
+        var orders = await _context.Zakazy.AsNoTracking()
+            .Where(z => z.FactDataOtgruzki == null && z.Status != "отгружен" && z.Status != "завершён")
+            .OrderBy(z => z.PlanDataOtgruzki).ThenBy(z => z.Id)
+            .Select(z => new { z.Id, z.NomerZakaza, z.PlanDataOtgruzki, z.Status,
+                Operation = z.EtapyZakaza.Where(e => e.Status != "завершён")
+                    .OrderByDescending(e => e.Status == "в работе").ThenBy(e => e.PlanData)
+                    .ThenBy(e => e.Etap.PoryadkovyNomer).Select(e => e.Etap.Nazvanie).FirstOrDefault() })
+            .ToListAsync();
+        return Ok(orders);
+    }
+
+    [HttpGet("stats")]
     public async Task<IActionResult> GetStats()
     {
         var allOrders = await _context.Zakazy
@@ -517,6 +544,8 @@ public class UpdateZakazDto
     public int? KlientId { get; set; }
     public int? IdMenedzhera { get; set; }
     public int? MenedzherId { get; set; }
+    public DateOnly? DataOplaty { get; set; }
+    public bool UpdatePaymentDate { get; set; }
     public decimal? SummaPredoplaty { get; set; }
     public DateOnly? PlanDataOtgruzki { get; set; }
     public string? Status { get; set; }

@@ -36,9 +36,9 @@ async function loadItems() {
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td>${index + 1}</td>
-            <td><strong>${item.naimenovanie}</strong></td>
+            <td><strong>${htmlText(item.naimenovanie)}</strong></td>
             <td>${item.kolichestvo} шт.</td>
-            <td>${item.harakteristiki || '—'}</td>
+            <td>${htmlText(item.harakteristiki || '—')}</td>
             <td>
                 <button class="btn-table-action action-rose manager-only" onclick="deleteItem(${item.id})">Удалить</button>
             </td>

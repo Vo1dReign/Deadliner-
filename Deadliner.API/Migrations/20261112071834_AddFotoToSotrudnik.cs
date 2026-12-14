@@ -8,11 +8,11 @@ namespace Deadliner.API.Migrations
     {
                 protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "Foto",
-                table: "Sotrudniki",
-                type: "nvarchar(max)",
-                nullable: true);
+            // Legacy databases can contain Foto without the EF history entry.
+            migrationBuilder.Sql("""
+                IF COL_LENGTH('dbo.Sotrudniki', 'Foto') IS NULL
+                    ALTER TABLE [dbo].[Sotrudniki] ADD [Foto] nvarchar(max) NULL;
+                """);
         }
 
                 protected override void Down(MigrationBuilder migrationBuilder)

@@ -94,7 +94,11 @@ public class EtapyZakazaControllerTests
         {
             ControllerContext = new ControllerContext
             {
-                HttpContext = new DefaultHttpContext()
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                        new[] { new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, "1") }, "Test"))
+                }
             }
         };
     }
@@ -184,5 +188,41 @@ public class EtapyZakazaControllerTests
 
         var exists = await db.EtapyZakazov.AnyAsync(e => e.Id == 55);
         Assert.False(exists);
+    }
+
+    [Fact]
+    public async Task Complete_AdvancesRouteAndPreventsRepeatedCompletion()
+    {
+        using var db = CreateInMemoryContext();
+        var controller = CreateController(db);
+        foreach (var id in new[] { 101, 102 })
+        {
+            await controller.AddEtapToOrder(new CreateEtapZakazaDto
+            {
+                IdZakaza = 10, IdEtapa = id, PlanData = DateOnly.FromDateTime(DateTime.Today)
+            });
+        }
+        var stages = await db.EtapyZakazov.OrderBy(e => e.EtapId).ToListAsync();
+        Assert.Equal(2, stages.Count);
+        Assert.IsType<OkObjectResult>(await controller.Complete(stages[0].Id));
+        Assert.Equal("в работе", stages[1].Status);
+        Assert.IsType<ConflictObjectResult>(await controller.Complete(stages[0].Id));
+        Assert.IsType<OkObjectResult>(await controller.Complete(stages[1].Id));
+        Assert.Equal("готов к отгрузке", stages[1].Zakaz.Status);
+    }
+
+    [Fact]
+    public async Task CatalogRoleDeterminesLabelAndAssignee()
+    {
+        using var db = CreateInMemoryContext();
+        db.ChangeTracker.Clear();
+        var operation = await db.EtapYProizvodstva.Include(e => e.RolOtvetstvennogo)
+            .SingleAsync(e => e.Id == 102);
+        Assert.Equal("Дизайнер", operation.RolOtvetstvennogo?.Nazvanie);
+        var controller = CreateController(db);
+        var result = await controller.AddEtapToOrder(new CreateEtapZakazaDto
+            { IdZakaza = 10, IdEtapa = 102, IdSotrudnika = 2, RequesterId = 1 });
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Empty(db.EtapyZakazov);
     }
 }

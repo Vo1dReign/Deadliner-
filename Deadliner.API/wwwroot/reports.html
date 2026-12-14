@@ -110,9 +110,16 @@
                 </div>
             </div>
 
+            <form id="reportPeriod" class="report-period">
+                <label>План отгрузки с <input type="date" id="periodFrom" class="form-control"></label>
+                <label>по <input type="date" id="periodTo" class="form-control"></label>
+                <button class="btn-modern btn-primary" type="submit">Применить</button>
+                <button class="btn-modern btn-ghost" type="reset">Сбросить</button>
+                <label><input type="checkbox" id="lateOnly"> Только просроченные</label>
+            </form>
             <div class="stats-row" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 24px;">
                 <div class="stat-card alert-blue" style="padding: 22px;">
-                    <div class="stat-label">Всего заказов в системе</div>
+                    <div class="stat-label">Заказов за период</div>
                     <div class="stat-value" id="totalCount" style="font-size: 36px;">—</div>
                 </div>
                 <div class="stat-card alert-green" style="padding: 22px;">

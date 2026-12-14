@@ -38,9 +38,9 @@ function renderClients(clients) {
         const row = document.createElement('tr');
         row.innerHTML = `
             <td class="mono" style="font-weight:700; color:var(--brand-primary);">#${client.id}</td>
-            <td style="font-weight:700; font-size:14px;">${client.fioNazvanie}</td>
-            <td class="mono" style="color:var(--text-secondary); font-size:13px;">${client.telefon || '—'}</td>
-            <td style="color:var(--text-secondary); font-size:13.5px;">${client.adresObekta || '—'}</td>
+            <td style="font-weight:700; font-size:14px;">${htmlText(client.fioNazvanie)}</td>
+            <td class="mono" style="color:var(--text-secondary); font-size:13px;">${htmlText(client.telefon || '—')}</td>
+            <td style="color:var(--text-secondary); font-size:13.5px;">${htmlText(client.adresObekta || '—')}</td>
             <td>
                 <div class="action-row">
                     <a class="btn-table-action action-emerald" href="order.html?clientId=${client.id}">Создать заказ</a>

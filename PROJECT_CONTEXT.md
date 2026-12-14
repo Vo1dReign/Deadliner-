@@ -38,7 +38,7 @@
 * **Порт:** `1433`
 * **Строка подключения (из `appsettings.json`):**
   ```text
-  Server=localhost,1433;Database=Deadliner;User Id=sa;Password=48986691nN!;TrustServerCertificate=True;
+  Server=localhost,1433;Database=Deadliner;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True;
   ```
 * **Команда запуска контейнера (при необходимости):**
   ```powershell

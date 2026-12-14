@@ -7,6 +7,7 @@ public class Import1CPreviewItemDto
     public string ClientName { get; set; } = string.Empty;
     public bool IsExistingClient { get; set; }
     public int? ExistingClientId { get; set; }
+    public DateOnly? PaymentDate { get; set; }
     public DateOnly OrderDate { get; set; }
     public DateOnly PlanShipDate { get; set; }
     public DateOnly? FactShipDate { get; set; }

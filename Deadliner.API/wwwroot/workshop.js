@@ -1,12 +1,11 @@
-﻿const API = '/api';
+const API = '/api';
 
 let soundEnabled = false;
 let audioCtx = null;
 let idleTimer = null;
 
 document.addEventListener('DOMContentLoaded', () => {
-    const user = showUserInfo();
-    applyRoleRules(user);
+    if (localStorage.getItem('user')) showUserInfo();
 
     updateClock();
     loadWorkshop();
@@ -28,22 +27,20 @@ function updateClock() {
 
 async function loadWorkshop() {
     try {
-        const response = await fetch(`${API}/zakazy`);
-        if (!response.ok) return;
+        const response = await fetch(`${API}/zakazy/workshop`);
+        if (!response.ok) throw new Error('Нет связи с сервером');
 
         const orders = await response.json();
         const active = orders.filter(o => o.status !== 'завершён' && o.status !== 'отгружен');
 
         const tbody = document.getElementById('workshopTable');
-        tbody.innerHTML = '';
 
-        const thresh = JSON.parse(localStorage.getItem('customThresholds')) || { redDays: 2, yellowFrom: 3, yellowTo: 7 };
+        const thresh = await currentThresholds();
+        tbody.innerHTML = '';
         let hasCriticalOrders = false;
 
         active.forEach(order => {
-            const today = new Date();
-            const shipDate = new Date(order.planDataOtgruzki);
-            const daysLeft = Math.ceil((shipDate - today) / (1000 * 60 * 60 * 24));
+            const daysLeft = remainingDays(order.planDataOtgruzki);
 
             let colorClass = 'green';
             if (daysLeft <= thresh.redDays) {
@@ -53,26 +50,23 @@ async function loadWorkshop() {
                 colorClass = 'yellow';
             }
 
-            const daysText = daysLeft < 0
-                ? `<span class="overdue">ПРОСРОЧЕН на ${Math.abs(daysLeft)} дн.</span>`
-                : `${daysLeft} дн.`;
-
             const row = document.createElement('tr');
             row.className = colorClass;
-            row.innerHTML = `
-                <td><strong>#${order.id}</strong></td>
-                <td>${order.klient?.fioNazvanie ?? '—'}</td>
-                <td>${order.planDataOtgruzki}</td>
-                <td class="days-left">${daysText}</td>
-                <td>${order.status}</td>
-            `;
+            const values = [order.nomerZakaza || '#' + order.id, order.operation || 'Нет активных этапов',
+                order.planDataOtgruzki.split('-').reverse().join('.'),
+                daysLeft < 0 ? 'Просрочен на ' + Math.abs(daysLeft) + ' дн.' : daysLeft + ' дн.',
+                daysLeft < 0 ? 'просрочен' : order.status];
+            for (const value of values) row.insertCell().textContent = value;
+            row.cells[3].className = 'days-left';
             tbody.appendChild(row);
         });
 
+        document.getElementById('boardStatus').textContent = active.length ? '' : 'Нет активных заказов';
         if (soundEnabled && hasCriticalOrders) {
             playAlertBeep();
         }
     } catch (err) {
+        document.getElementById('boardStatus').textContent = 'Нет связи с сервером. Данные могут устареть.';
         console.error('Ошибка опроса заказов цеха', err);
     }
 }

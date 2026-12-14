@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Deadliner.API.Data;
@@ -23,6 +25,7 @@ public class LoginController : ControllerBase
         _phoneService = phoneService;
     }
 
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [HttpPost]
     public async Task<IActionResult> Login([FromBody] LoginRequest req)
     {
@@ -56,6 +59,16 @@ public class LoginController : ControllerBase
         {
             sotrudnik.Parol = _hasher.HashPassword(parolInput);
             await _db.SaveChangesAsync();
+        }
+
+        if (HttpContext != null)
+        {
+            var identity = new ClaimsIdentity(new[]
+            {
+                new Claim(ClaimTypes.Name, sotrudnik.Id.ToString()),
+                new Claim(ClaimTypes.Role, sotrudnik.Rol?.Nazvanie ?? "Сотрудник")
+            }, "Deadliner");
+            await HttpContext.SignInAsync("Deadliner", new ClaimsPrincipal(identity));
         }
 
         return Ok(new

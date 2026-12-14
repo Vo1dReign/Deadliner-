@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0-preview AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY ["Deadliner.API/Deadliner.API.csproj", "Deadliner.API/"]
@@ -13,7 +13,7 @@ RUN dotnet publish "Deadliner.API.csproj" -c Release -o /app/publish /p:UseAppHo
 
 RUN dotnet dev-certs https -ep /app/publish/deadliner.pfx -p deadlinerpass
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-preview AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 

@@ -40,7 +40,7 @@ async function loadManager() {
     const select = document.getElementById('managerId');
     select.innerHTML = '<option value="">Выберите сотрудника офиса...</option>';
 
-    const officeStaff = staff.filter(s => s.idRoli !== 3 && s.rol?.nazvanie !== 'Сотрудник цеха');
+    const officeStaff = staff.filter(s => s.rol?.nazvanie !== 'Сотрудник цеха');
 
     officeStaff.forEach(s => {
         const option = document.createElement('option');
@@ -100,6 +100,7 @@ async function initEditMode(id) {
         document.getElementById('clientId').value = order.idKlienta;
         document.getElementById('managerId').value = order.idMenedzhera;
         document.getElementById('prepayment').value = order.summaPredoplaty ?? 0;
+        document.getElementById('paymentDate').value = order.dataOplaty ?? '';
         document.getElementById('shipDate').value = order.planDataOtgruzki;
         document.getElementById('orderStatus').value = order.status;
     } catch (err) {
@@ -129,6 +130,8 @@ async function createOrder() {
     const order = {
         idKlienta: parseInt(clientId),
         idMenedzhera: parseInt(managerId),
+        dataOplaty: document.getElementById('paymentDate').value || null,
+        updatePaymentDate: true,
         summaPredoplaty: parseFloat(prepayment) || 0,
         planDataOtgruzki: shipDate,
         status: 'в работе'
@@ -172,6 +175,8 @@ async function updateOrder(id) {
     const payload = {
         idKlienta: parseInt(clientId),
         idMenedzhera: parseInt(managerId),
+        dataOplaty: document.getElementById('paymentDate').value || null,
+        updatePaymentDate: true,
         summaPredoplaty: parseFloat(prepayment) || 0,
         planDataOtgruzki: shipDate,
         status: status,

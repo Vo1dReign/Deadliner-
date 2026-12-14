@@ -45,6 +45,7 @@ public class SotrudnikiController : ControllerBase
         return sotrudnik;
     }
 
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Администратор")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateSotrudnikDto dto)
     {
@@ -66,7 +67,7 @@ public class SotrudnikiController : ControllerBase
             return BadRequest(new { message = "Некорректный номер телефона. Формат: +375 (XX) XXX-XX-XX" });
         }
 
-        if (!string.IsNullOrEmpty(normalizedPhone))
+        if (!string.IsNullOrEmpty(normalizedPhone) && !User.IsInRole("Администратор"))
         {
             bool isAlreadyVerified = _phoneService.IsPhoneVerified(normalizedPhone);
 
@@ -104,11 +105,15 @@ public class SotrudnikiController : ControllerBase
             }
         }
 
+        var roleId = dto.IdRoli > 0 ? dto.IdRoli : dto.RolId;
+        if (!await _context.Roli.AnyAsync(r => r.Id == roleId))
+            return BadRequest(new { message = "Выберите существующую должность." });
+
         var sotrudnik = new Sotrudnik
         {
             Fio = dto.Fio.Trim(),
             Telefon = normalizedPhone,
-            IdRoli = dto.IdRoli > 0 ? dto.IdRoli : (dto.RolId > 0 ? dto.RolId : 1004),
+            IdRoli = roleId,
             Login = dto.Login.Trim(),
             Parol = _hasher.HashPassword(dto.Parol.Trim()),
             Foto = dto.Foto
@@ -124,13 +129,15 @@ public class SotrudnikiController : ControllerBase
     public async Task<ActionResult<IEnumerable<Rol>>> GetRoles()
     {
         return await _context.Roli
-            .Where(r => r.Id != 2 && r.Nazvanie != "Менеджер")
+            .OrderBy(r => r.Nazvanie)
             .ToListAsync();
     }
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateSotrudnikDto updated)
     {
+        if (!User.IsInRole("Администратор") && User.Identity?.Name != id.ToString())
+            return Forbid();
         var existing = await _context.Sotrudniki.FindAsync(id);
         if (existing == null)
             return NotFound(new { message = "Сотрудник не найден" });
@@ -155,8 +162,12 @@ public class SotrudnikiController : ControllerBase
             existing.Telefon = norm;
         }
 
-        if (updated.IdRoli > 0)
+        if (updated.IdRoli > 0 && User.IsInRole("Администратор"))
         {
+            if (updated.IdRoli != existing.IdRoli && User.Identity?.Name == id.ToString())
+                return BadRequest(new { message = "Изменить вашу роль может другой администратор." });
+            if (!await _context.Roli.AnyAsync(r => r.Id == updated.IdRoli))
+                return BadRequest(new { message = "Указанная роль не найдена." });
             existing.IdRoli = updated.IdRoli;
         }
 
@@ -192,6 +203,8 @@ public class SotrudnikiController : ControllerBase
     [HttpPut("{id}/foto")]
     public async Task<IActionResult> UpdatePhoto(int id, [FromBody] PhotoDto dto)
     {
+        if (!User.IsInRole("Администратор") && User.Identity?.Name != id.ToString())
+            return Forbid();
         var existing = await _context.Sotrudniki.FindAsync(id);
         if (existing == null)
             return NotFound();
@@ -201,17 +214,23 @@ public class SotrudnikiController : ControllerBase
         return NoContent();
     }
 
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Администратор")]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
-        if (id == 1)
+        if (User.Identity?.Name == id.ToString())
         {
-            return BadRequest(new { message = "Нельзя удалить учётную запись Главного Администратора" });
+            return BadRequest(new { message = "Нельзя удалить свою учётную запись" });
         }
 
         var sotrudnik = await _context.Sotrudniki.FindAsync(id);
         if (sotrudnik == null)
             return NotFound();
+
+        if (await _context.Zakazy.AnyAsync(z => z.IdMenedzhera == id)
+            || await _context.EtapyZakazov.AnyAsync(e => e.IdSotrudnika == id)
+            || await _context.ZhurnalIzmenenii.AnyAsync(l => l.IdSotrudnika == id))
+            return Conflict(new { message = "Сотрудник связан с заказами, этапами или историей изменений." });
 
         _context.Sotrudniki.Remove(sotrudnik);
         await _context.SaveChangesAsync();

@@ -32,21 +32,11 @@ function switchAdminTab(tabName, tabBtn) {
 async function loadRoles() {
     try {
         const res = await fetch(`${API}/sotrudniki/roli`);
-        if (res.ok) {
-            const data = await res.json();
-            allRoles = data.filter(r => r.id !== 2 && r.nazvanie !== 'Менеджер');
-        }
+        if (!res.ok) throw new Error();
+        allRoles = await res.json();
     } catch (e) {
-        console.warn('Fallback списки ролей');
-        allRoles = [
-            { id: 1, nazvanie: 'Администратор' },
-            { id: 3, nazvanie: 'Сотрудник цеха' },
-            { id: 1002, nazvanie: 'Дизайнер' },
-            { id: 1003, nazvanie: 'Конструктор' },
-            { id: 1004, nazvanie: 'Бухгалтер' },
-            { id: 1005, nazvanie: 'Начальник производства' },
-            { id: 1006, nazvanie: 'Логист' }
-        ];
+        allRoles = [];
+        showToast('Не удалось загрузить роли. Обновите страницу.', 'error');
     }
     populateRoleDropdown(allRoles);
 }
@@ -55,8 +45,7 @@ function populateRoleDropdown(roles) {
     const select = document.getElementById('newRole');
     if (!select) return;
     select.innerHTML = '';
-    const filtered = roles.filter(r => r.id !== 2 && r.nazvanie !== 'Менеджер');
-    filtered.forEach(r => {
+    roles.forEach(r => {
         const opt = document.createElement('option');
         opt.value = r.id;
         opt.textContent = r.nazvanie;
@@ -122,7 +111,7 @@ function renderUsersTable(users) {
 
         const initials = u.fio ? u.fio.charAt(0).toUpperCase() : 'U';
         const userAvatar = u.foto
-            ? `<img src="${u.foto}" style="width:28px; height:28px; border-radius:6px; object-fit:cover; margin-right:8px; vertical-align:middle;">`
+            ? `<img src="${htmlText(u.foto)}" style="width:28px; height:28px; border-radius:6px; object-fit:cover; margin-right:8px; vertical-align:middle;">`
             : `<span class="avatar-box" style="width:28px; height:28px; font-size:11px; display:inline-flex; margin-right:8px; vertical-align:middle;">${initials}</span>`;
 
         const row = document.createElement('tr');
@@ -131,22 +120,22 @@ function renderUsersTable(users) {
             <td style="font-weight:700;">
                 <div style="display:flex; align-items:center;">
                     ${userAvatar}
-                    <span>${u.fio}</span>
+                    <span>${htmlText(u.fio)}</span>
                     ${isSelf ? '<span class="btn-table-action action-blue" style="font-size:10px; margin-left:6px;">Вы (Суперадмин)</span>' : ''}
                 </div>
             </td>
-            <td class="mono" style="color:var(--text-secondary);">${u.login}</td>
-            <td class="mono">${u.telefon || '—'}</td>
+            <td class="mono" style="color:var(--text-secondary);">${htmlText(u.login)}</td>
+            <td class="mono">${htmlText(u.telefon || '—')}</td>
             <td>
                 <select class="form-control" style="padding:4px 8px; font-size:12.5px; font-weight:600; width:190px;" 
-                        onchange="changeUserRole(${u.id}, this.value, '${u.fio}')">
+                        ${isSelf ? 'disabled' : ''} onchange="changeUserRole(${u.id}, this.value, allUsers.find(user => user.id === ${u.id}).fio)">
                     ${roleOptionsHtml}
                 </select>
             </td>
             <td>
                 <div class="action-row">
                     <button class="btn-table-action action-blue" onclick="openEditUserModal(${u.id})">Изменить</button>
-                    ${!isSelf ? `<button class="btn-table-action action-rose" onclick="deleteUser(${u.id}, '${u.fio}')">Удалить</button>` : '<span style="color:var(--text-muted); font-size:12px; margin-left:6px;">Защищён</span>'}
+                    ${!isSelf ? `<button class="btn-table-action action-rose" onclick="deleteUser(${u.id}, allUsers.find(user => user.id === ${u.id}).fio)">Удалить</button>` : '<span style="color:var(--text-muted); font-size:12px; margin-left:6px;">Защищён</span>'}
                 </div>
             </td>
         `;
@@ -158,14 +147,7 @@ async function changeUserRole(userId, newRoleId, userName) {
     const userObj = allUsers.find(u => u.id === userId);
     if (!userObj) return;
 
-    const payload = {
-        id: userId,
-        fio: userObj.fio,
-        telefon: userObj.telefon,
-        login: userObj.login,
-        parol: userObj.parol || 'admin123',
-        idRoli: parseInt(newRoleId)
-    };
+    const payload = { idRoli: Number(newRoleId) };
 
     try {
         const res = await fetch(`${API}/sotrudniki/${userId}`, {
@@ -344,13 +326,15 @@ function renderAdminOrdersTable(orders) {
         const row = document.createElement('tr');
         row.innerHTML = `
             <td class="mono" style="font-weight:700;">#${o.id}</td>
-            <td style="font-weight:700;">${o.klient?.fioNazvanie ?? '—'}</td>
+            <td style="font-weight:700;">${htmlText(o.klient?.fioNazvanie ?? '—')}</td>
             <td class="mono" style="font-size:13px;">${o.dataPriema}</td>
             <td class="mono" style="font-weight:700; font-size:13px;">${o.planDataOtgruzki}</td>
             <td>
                 <select class="form-control" style="padding:4px 8px; font-size:12px; font-weight:700;" 
                         onchange="changeOrderStatus(${o.id}, this.value)">
                     <option value="в работе" ${o.status === 'в работе' ? 'selected' : ''}>В работе</option>
+                    <option value="готов к отгрузке" ${o.status === 'готов к отгрузке' ? 'selected' : ''}>Готов к отгрузке</option>
+                    <option value="отгружен" ${o.status === 'отгружен' ? 'selected' : ''}>Отгружен</option>
                     <option value="просрочен" ${o.status === 'просрочен' ? 'selected' : ''}>Просрочен</option>
                     <option value="завершён" ${o.status === 'завершён' ? 'selected' : ''}>Завершён</option>
                 </select>
@@ -429,9 +413,9 @@ function renderAdminClientsTable(clients) {
         const row = document.createElement('tr');
         row.innerHTML = `
             <td class="mono" style="font-weight:700; color:var(--brand-primary);">#${c.id}</td>
-            <td style="font-weight:700;">${c.fioNazvanie}</td>
-            <td class="mono">${c.telefon || '—'}</td>
-            <td>${c.adresObekta || '—'}</td>
+            <td style="font-weight:700;">${htmlText(c.fioNazvanie)}</td>
+            <td class="mono">${htmlText(c.telefon || '—')}</td>
+            <td>${htmlText(c.adresObekta || '—')}</td>
             <td>
                 <div class="action-row">
                     <a class="btn-table-action action-emerald" href="order.html?clientId=${c.id}">Заказ</a>

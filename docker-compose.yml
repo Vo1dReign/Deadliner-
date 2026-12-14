@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       - ACCEPT_EULA=Y
-      - MSSQL_SA_PASSWORD=48986691nN!
+      - MSSQL_SA_PASSWORD=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
     ports:
       - "1433:1433"
     volumes:
@@ -18,9 +18,10 @@ services:
     container_name: deadliner-web
     restart: unless-stopped
     environment:
+      - DEADLINER_ADMIN_PASSWORD
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:5216;https://+:7145
-      - ConnectionStrings__DefaultConnection=Server=deadliner-db,1433;Database=Deadliner;User Id=sa;Password=48986691nN!;TrustServerCertificate=True;
+      - ConnectionStrings__DefaultConnection=Server=deadliner-db,1433;Database=Deadliner;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};TrustServerCertificate=True;
     ports:
       - "80:5216"
       - "5216:5216"

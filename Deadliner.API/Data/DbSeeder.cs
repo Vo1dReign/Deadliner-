@@ -33,18 +33,13 @@ public static class DbSeeder
             ");
         }
 
-        var dummyStages = db.EtapYProizvodstva.Where(e => e.Nazvanie.Contains("ооооо")).ToList();
-        if (dummyStages.Any())
-        {
-            db.EtapYProizvodstva.RemoveRange(dummyStages);
-            db.SaveChanges();
-        }
-
+        var designerRoleId = db.Roli.Where(r => r.Nazvanie == "Конструктор")
+            .Select(r => (int?)r.Id).SingleOrDefault();
         if (!db.EtapYProizvodstva.Any())
         {
             var standardStages = new[]
             {
-                new EtapProizvodstva { Nazvanie = "КД", PoryadkovyNomer = 1, TipEtapa = "базовый", IdRoliOtvetstvennogo = 1003 },
+                new EtapProizvodstva { Nazvanie = "КД", PoryadkovyNomer = 1, TipEtapa = "базовый", IdRoliOtvetstvennogo = designerRoleId },
                 new EtapProizvodstva { Nazvanie = "Раскрой", PoryadkovyNomer = 2, TipEtapa = "базовый" },
                 new EtapProizvodstva { Nazvanie = "Фрезеровка", PoryadkovyNomer = 3, TipEtapa = "базовый" },
                 new EtapProizvodstva { Nazvanie = "R оклейка", PoryadkovyNomer = 4, TipEtapa = "промежуточный" },
@@ -67,43 +62,24 @@ public static class DbSeeder
         else
         {
             var kdStage = db.EtapYProizvodstva.FirstOrDefault(e => e.Nazvanie == "КД");
-            if (kdStage != null && kdStage.IdRoliOtvetstvennogo == null)
+            if (designerRoleId.HasValue && kdStage != null && kdStage.IdRoliOtvetstvennogo == null)
             {
-                kdStage.IdRoliOtvetstvennogo = 1003;
+                kdStage.IdRoliOtvetstvennogo = designerRoleId;
                 db.SaveChanges();
             }
         }
 
-        if (!db.Sotrudniki.Any(s => s.Login == "admin"))
+        if (!db.Sotrudniki.Any())
         {
-            db.Database.ExecuteSqlRaw(@"
-                INSERT INTO Sotrudniki (Fio, Telefon, IdRoli, Login, Parol)
-                VALUES (N'Ревенко Евгений', '+375296093512', 1, 'admin', 'admin123');
-            ");
-        }
-
-        if (!db.Sotrudniki.Any(s => s.Login == "Nesteruk22"))
-        {
-            db.Database.ExecuteSqlRaw(@"
-                INSERT INTO Sotrudniki (Fio, Telefon, IdRoli, Login, Parol)
-                VALUES (N'Нестерук Дмитрий Сергеевич', '+375445931852', 1003, 'Nesteruk22', '12341234');
-            ");
-        }
-
-        if (!db.Sotrudniki.Any(s => s.Login == "Miron_Sander"))
-        {
-            db.Database.ExecuteSqlRaw(@"
-                INSERT INTO Sotrudniki (Fio, Telefon, IdRoli, Login, Parol)
-                VALUES (N'Александр А.А.', '+375 29 670 1488', 1002, 'Miron_Sander', '06620509');
-            ");
-        }
-
-        if (!db.Sotrudniki.Any(s => s.Login == "anna"))
-        {
-            db.Database.ExecuteSqlRaw(@"
-                INSERT INTO Sotrudniki (Fio, Telefon, IdRoli, Login, Parol)
-                VALUES (N'Иванова Анна', '+375298887766', 3, 'anna', 'anna123');
-            ");
+            var password = Environment.GetEnvironmentVariable("DEADLINER_ADMIN_PASSWORD");
+            if (string.IsNullOrWhiteSpace(password) || password.Trim().Length < 12)
+                throw new InvalidOperationException("Для первой установки задайте DEADLINER_ADMIN_PASSWORD (от 12 символов).");
+            db.Sotrudniki.Add(new Sotrudnik
+            {
+                Login = "admin", Fio = "Администратор", IdRoli = 1,
+                Parol = new Services.PasswordHasherService().HashPassword(password.Trim())
+            });
+            db.SaveChanges();
         }
     }
 }

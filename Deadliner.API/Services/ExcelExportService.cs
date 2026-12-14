@@ -15,7 +15,7 @@ public class ExcelExportService
         _context = context;
     }
 
-        public async Task<byte[]> ExportOrdersScheduleAsync(string? status = null, string? search = null)
+    public async Task<byte[]> ExportOrdersScheduleAsync(string? status = null, string? search = null, int[]? orderIds = null)
     {
         var query = _context.Zakazy
             .Include(z => z.Klient)
@@ -24,6 +24,9 @@ public class ExcelExportService
             .Include(z => z.EtapyZakaza)
                 .ThenInclude(ez => ez.Etap)
             .AsQueryable();
+
+        if (orderIds != null)
+            query = query.Where(z => orderIds.Contains(z.Id));
 
         if (!string.IsNullOrWhiteSpace(status) && status != "all")
         {
@@ -35,6 +38,8 @@ public class ExcelExportService
             string s = search.Trim().ToLower();
             query = query.Where(z =>
                 z.Id.ToString().Contains(s) ||
+                (z.NomerZakaza != null && z.NomerZakaza.ToLower().Contains(s)) ||
+                (z.NomerDogovora != null && z.NomerDogovora.ToLower().Contains(s)) ||
                 (z.Klient != null && z.Klient.FioNazvanie.ToLower().Contains(s)) ||
                 (z.Klient != null && z.Klient.AdresObekta != null && z.Klient.AdresObekta.ToLower().Contains(s)) ||
                 z.Izdeliya.Any(i => i.Naimenovanie.ToLower().Contains(s) || (i.Harakteristiki != null && i.Harakteristiki.ToLower().Contains(s))));
@@ -95,7 +100,7 @@ public class ExcelExportService
         ws.Cell("B2").SetValue("дата");
         ws.Cell("C2").SetValue("дата пдо");
         ws.Cell("D2").SetValue("оплата");
-        ws.Cell("E2").SetValue(" ");
+        ws.Cell("E2").SetValue("Заказчик");
         ws.Cell("F2").SetValue("монтаж/ в сборе");
         ws.Cell("G2").SetValue("срок");
         ws.Cell("H2").SetValue("КД");
@@ -366,9 +371,9 @@ public class ExcelExportService
 
         ws.Cell("A1").SetValue("№");
         ws.Cell("B1").SetValue("дата");
-        ws.Cell("C1").SetValue("");
+        ws.Cell("C1").SetValue("Дата оплаты");
         ws.Cell("D1").SetValue("договор");
-        ws.Cell("E1").SetValue(" ");
+        ws.Cell("E1").SetValue("Заказчик");
         ws.Cell("F1").SetValue("монтаж/ в сборе");
         ws.Cell("G1").SetValue("срок");
         ws.Cell("H1").SetValue("КД");
@@ -389,7 +394,7 @@ public class ExcelExportService
         ws.Cell("W1").SetValue("отгружено со склада");
         ws.Cell("X1").SetValue("оплачено");
         ws.Cell("Y1").SetValue(" Остаток ");
-        ws.Cell("Z1").SetValue("");
+        ws.Cell("Z1").SetValue("Изделие");
         ws.Cell("AA1").SetValue("дата отг-ки");
         ws.Cell("AB1").SetValue("напр-ние");
         ws.Cell("AC1").SetValue("адрес");
@@ -473,7 +478,9 @@ public class ExcelExportService
             ws.Cell(rowIdx, 2).SetValue(dtPriema).Style.DateFormat.SetFormat("yyyy-MM-dd");
             ws.Cell(rowIdx, 2).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
 
-            ws.Cell(rowIdx, 3).SetValue("");
+            if (order.DataOplaty.HasValue)
+                ws.Cell(rowIdx, 3).SetValue(order.DataOplaty.Value.ToDateTime(TimeOnly.MinValue))
+                    .Style.DateFormat.SetFormat("dd.MM.yyyy");
 
             ws.Cell(rowIdx, 4).SetValue(contract).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
 
@@ -541,7 +548,7 @@ public class ExcelExportService
                 ws.Cell(rowIdx, 25).SetValue(0).Style.NumberFormat.SetFormat("#,##0.00");
             }
 
-            ws.Cell(rowIdx, 26).SetValue("");
+            ws.Cell(rowIdx, 26).SetValue(firstItem?.Naimenovanie ?? "");
 
             if (order.FactDataOtgruzki.HasValue)
             {
@@ -572,7 +579,7 @@ public class ExcelExportService
 
         ws.Column(1).Width = 12;
         ws.Column(2).Width = 14;
-        ws.Column(3).Width = 4;
+        ws.Column(3).Width = 16;
         ws.Column(4).Width = 14;
         ws.Column(5).Width = 32;
         ws.Column(6).Width = 16;
@@ -582,7 +589,7 @@ public class ExcelExportService
         ws.Column(23).Width = 15;
         ws.Column(24).Width = 14;
         ws.Column(25).Width = 12;
-        ws.Column(26).Width = 4;
+        ws.Column(26).Width = 36;
         ws.Column(27).Width = 13;
         ws.Column(28).Width = 10;
         ws.Column(29).Width = 34;
@@ -617,7 +624,7 @@ public class ExcelExportService
             }
             else
             {
-                cell.SetValue("+");
+                cell.SetValue("план");
                 cell.Style.Font.FontColor = XLColor.FromHtml("#475569");
             }
         }

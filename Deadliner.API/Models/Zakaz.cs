@@ -15,6 +15,8 @@ public class Zakaz
 
     public DateOnly DataPriema { get; set; }
 
+    public DateOnly? DataOplaty { get; set; }
+
     public decimal SummaPredoplaty { get; set; } = 0;
 
     public DateOnly PlanDataOtgruzki { get; set; }

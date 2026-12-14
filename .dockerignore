@@ -7,3 +7,11 @@
 **/publish
 **/*.bak
 **/*.user
+
+# Local configuration and database copies
+.env
+**/.env
+**/appsettings.Local.json
+**/*.bak
+**/*.mdf
+**/*.ldf

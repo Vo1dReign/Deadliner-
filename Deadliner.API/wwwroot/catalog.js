@@ -1,9 +1,12 @@
-﻿const API = '/api';
+const API = '/api';
 
-document.addEventListener('DOMContentLoaded', () => {
+let editingId = null;
+let workshopRole;
+document.addEventListener('DOMContentLoaded', async () => {
     const user = showUserInfo();
     applyRoleRules(user);
 
+    workshopRole = await loadRoleOptions('rolSelect');
     loadCatalog();
 });
 
@@ -23,18 +26,28 @@ async function loadCatalog() {
 
         data.forEach(item => {
             const isBase = item.tipEtapa === 'базовый';
-            const roleName = item.rolOtvetstvennogo?.nazvanie ?? getRoleNameById(item.idRoliOtvetstvennogo);
+            const roleName = item.rolOtvetstvennogo?.nazvanie ?? 'Сотрудник цеха';
 
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td class="mono" style="font-weight:700; color:var(--brand-primary);">№ ${item.poryadkovyNomer}</td>
-                <td style="font-weight:700;">${item.nazvanie}</td>
-                <td><span class="btn-table-action ${isBase ? 'action-blue' : 'action-purple'}" style="font-size:11px;">${item.tipEtapa}</span></td>
-                <td style="font-weight:500; color:var(--text-secondary);">${roleName}</td>
+                <td style="font-weight:700;">${htmlText(item.nazvanie)}</td>
+                <td><span class="btn-table-action ${isBase ? 'action-blue' : 'action-purple'}" style="font-size:11px;">${htmlText(item.tipEtapa)}</span></td>
+                <td style="font-weight:500; color:var(--text-secondary);">${htmlText(roleName)}</td>
                 <td>
+                    <button class="btn-table-action action-blue manager-only edit-stage">Изменить</button>
                     <button class="btn-table-action action-rose manager-only" onclick="deleteStage(${item.id})">Удалить</button>
                 </td>
             `;
+            row.querySelector('.edit-stage').onclick = () => {
+                editingId = item.id;
+                document.getElementById('nazvanie').value = item.nazvanie;
+                document.getElementById('poryadok').value = item.poryadkovyNomer;
+                document.getElementById('tipEtapa').value = item.tipEtapa;
+                document.getElementById('rolSelect').value = item.idRoliOtvetstvennogo ?? workshopRole;
+                document.getElementById('cancelEdit').hidden = false;
+                document.getElementById('nazvanie').focus();
+            };
             tbody.appendChild(row);
         });
 
@@ -67,15 +80,16 @@ async function addStage(event) {
     };
 
     try {
-        const res = await fetch(`${API}/etapproizvodstva`, {
-            method: 'POST',
+        const url = API + '/etapproizvodstva' + (editingId ? '/' + editingId : '');
+        const res = await fetch(url, {
+            method: editingId ? 'PUT' : 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
 
         if (res.ok) {
-            document.getElementById('addStageForm').reset();
-            showToast('Этап успешно добавлен в справочник', 'success');
+            cancelStageEdit();
+            showToast('Этап сохранён', 'success');
             loadCatalog();
         } else {
             showToast('Ошибка при сохранении этапа в базу данных', 'error', 'Ошибка');
@@ -109,13 +123,9 @@ async function deleteStage(id) {
     }
 }
 
-function getRoleNameById(id) {
-    if (id === 1) return 'Администратор';
-    if (id === 3) return 'Сотрудник цеха';
-    if (id === 1002) return 'Дизайнер';
-    if (id === 1003) return 'Конструктор';
-    if (id === 1004) return 'Бухгалтер';
-    if (id === 1005) return 'Начальник производства';
-    if (id === 1006) return 'Логист';
-    return 'Не назначено';
+function cancelStageEdit() {
+    editingId = null;
+    document.getElementById('addStageForm').reset();
+    document.getElementById('rolSelect').value = workshopRole;
+    document.getElementById('cancelEdit').hidden = true;
 }

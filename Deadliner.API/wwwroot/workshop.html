@@ -1,12 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DeadLiner — Цеховое информационное табло</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -320,6 +317,14 @@
             font-weight: 800;
             font-size: 20px;
         }
+        body { overflow: auto; }
+        th, td { overflow-wrap: anywhere; }
+        td:first-child { white-space: nowrap; font-size: 19px; }
+        thead { position: sticky; top: 0; z-index: 1; }
+        @media (max-width: 930px) {
+            header, nav { flex-wrap: wrap; height: auto; }
+            table { min-width: 910px; }
+        }
     </style>
 </head>
 <body>
@@ -354,11 +359,12 @@
         </nav>
     </header>
 
+    <div id="boardStatus" role="status" style="text-align:center;color:#ffbd66"></div>
     <table>
         <thead>
             <tr>
-                <th style="width: 110px;">Заказ</th>
-                <th>Контрагент</th>
+                <th style="width: 215px;">Заказ</th>
+                <th>Операция</th>
                 <th style="width: 220px;">План отгрузки</th>
                 <th style="width: 240px;">Остаток срока</th>
                 <th style="width: 200px;">Текущий статус</th>

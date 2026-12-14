@@ -36,8 +36,12 @@ public class Import1CController : ControllerBase
         try
         {
             using var stream = file.OpenReadStream();
-            var preview = await _importService.ParseExcelPreviewAsync(stream, defaultProdDays, password, sheetName);
+            var preview = await _importService.ParseExcelPreviewAsync(stream, defaultProdDays, Request.Form["filePassword"].FirstOrDefault() ?? password, sheetName);
             return Ok(preview);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (Exception ex)
         {
@@ -55,8 +59,12 @@ public class Import1CController : ControllerBase
 
         try
         {
-            var result = await _importService.ImportConfirmedOrdersAsync(req.Items, req.DefaultManagerId);
+            var result = await _importService.ImportConfirmedOrdersAsync(req.Items, int.Parse(User.Identity!.Name!));
             return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (Exception ex)
         {

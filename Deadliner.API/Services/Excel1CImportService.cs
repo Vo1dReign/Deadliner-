@@ -34,22 +34,8 @@ public class Excel1CImportService
         IExcelDataReader reader;
         try
         {
-            if (!string.IsNullOrWhiteSpace(password))
-            {
-                reader = ExcelReaderFactory.CreateReader(memoryStream, new ExcelReaderConfiguration { Password = password });
-            }
-            else
-            {
-                try
-                {
-                    reader = ExcelReaderFactory.CreateReader(memoryStream);
-                }
-                catch (ExcelDataReader.Exceptions.InvalidPasswordException)
-                {
-                    memoryStream.Position = 0;
-                    reader = ExcelReaderFactory.CreateReader(memoryStream, new ExcelReaderConfiguration { Password = "3573" });
-                }
-            }
+            reader = ExcelReaderFactory.CreateReader(memoryStream,
+                new ExcelReaderConfiguration { Password = password });
         }
         catch (ExcelDataReader.Exceptions.InvalidPasswordException)
         {
@@ -100,6 +86,8 @@ public class Excel1CImportService
 
         int headerRowIndex = -1;
         int colDocNum = -1;
+        int colPaymentDate = -1;
+        int colProduct = -1;
         int colDate = -1;
         int colShipDate = -1;
         int colFactShipDate = -1;
@@ -132,7 +120,9 @@ public class Excel1CImportService
                     matchedSignals++;
                 }
 
-                if (text.Contains("дата отг") || text.Contains("отг-ки") || text == "отгрузка" || text.Contains("дата факт"))
+                if (text == "дата оплаты") colPaymentDate = c;
+                if (text == "изделие") colProduct = c;
+                if (text.Contains("факт отгрузки") || text.Contains("отг-ки") || text == "отгрузка" || text.Contains("дата факт"))
                 {
                     colFactShipDate = c;
                     matchedSignals++;
@@ -155,7 +145,7 @@ public class Excel1CImportService
                     }
                 }
 
-                if (text == "№" || text == "номер" || text.Contains("номер документа") || text.Contains("№ наряда") || text == "`")
+                if (text == "№" || text == "номер" || text == "номер заказа" || text == "№ заказа" || text.Contains("номер документа") || text.Contains("№ наряда") || text == "`")
                 {
                     if (colDocNum == -1)
                     {
@@ -177,8 +167,8 @@ public class Excel1CImportService
 
                 if (text.Contains("валюта")) colCurrency = c;
 
-                if (text == "изготовление" || text.Contains("изготовлено") || text.Contains("сумма всего") ||
-                    text == "сумма" || text.Contains("сумма с ндс") || text.Contains("всего") || text.Contains("стоимость"))
+                if (!text.Contains("предоплата") && (text == "изготовление" || text.Contains("изготовлено") || text.Contains("сумма всего") ||
+                    text == "сумма" || text.Contains("сумма с ндс") || text.Contains("всего") || text.Contains("стоимость")))
                 {
                     colAmount = c;
                     matchedSignals++;
@@ -220,7 +210,7 @@ public class Excel1CImportService
 
         bool isGrafikSheet = table.TableName.Equals("ГРАФИК", StringComparison.OrdinalIgnoreCase);
 
-        if (isGrafikSheet)
+        if (isGrafikSheet && table.Columns.Count >= 35)
         {
             if (colDocNum == -1) colDocNum = 0;
             if (colDate == -1) colDate = 1;
@@ -234,7 +224,7 @@ public class Excel1CImportService
             if (colPhone == -1) colPhone = 35;
             if (colAuthor == -1) colAuthor = 38;
         }
-        else
+        else if (table.Columns.Count >= 30)
         {
             if (colDocNum == -1) colDocNum = 0;
             if (colDate == -1) colDate = 1;
@@ -290,6 +280,20 @@ public class Excel1CImportService
             }
 
             var (cleanClientName, extractedProduct, isValidCustomer) = ExtractCustomerAndProduct(rawClient, docNum, address, phone);
+            if (colProduct >= 0 && !string.IsNullOrWhiteSpace(docNum) && !string.IsNullOrWhiteSpace(rawClient)
+                && !rawClient.StartsWith("итого", StringComparison.OrdinalIgnoreCase))
+            {
+                cleanClientName = rawClient;
+                extractedProduct = null;
+                isValidCustomer = true;
+            }
+            if (!isValidCustomer && !string.IsNullOrWhiteSpace(docNum) &&
+                !string.IsNullOrWhiteSpace(rawClient) && docNum.Any(char.IsDigit) &&
+                Regex.IsMatch(rawClient, @"^[А-ЯЁA-Z][а-яёa-z]+$") && !rawClient.Equals("Итого", StringComparison.OrdinalIgnoreCase))
+            {
+                cleanClientName = rawClient;
+                isValidCustomer = true;
+            }
             if (!isValidCustomer || string.IsNullOrWhiteSpace(cleanClientName))
             {
                 continue;
@@ -305,11 +309,7 @@ public class Excel1CImportService
             {
                 parsedOrderDate = TryParseDateOnly(row[colDate]);
             }
-            DateOnly orderDate = parsedOrderDate ?? new DateOnly(2026, DateTime.Today.Month, DateTime.Today.Day);
-            if (orderDate.Year < 2026)
-            {
-                orderDate = new DateOnly(2026, orderDate.Month, Math.Min(orderDate.Day, DateTime.DaysInMonth(2026, orderDate.Month)));
-            }
+            DateOnly orderDate = parsedOrderDate ?? DateOnly.FromDateTime(DateTime.Today);
 
             DateOnly? explicitShipDate = null;
             if (colShipDate != -1 && colShipDate < table.Columns.Count && row[colShipDate] != null)
@@ -323,20 +323,12 @@ public class Excel1CImportService
             }
 
             bool hasExplicitShipDate = explicitShipDate.HasValue;
-            DateOnly planShipDate = explicitShipDate ?? orderDate.AddDays(Math.Max(3, defaultProdDays));
-            if (planShipDate.Year < 2026)
-            {
-                planShipDate = new DateOnly(2026, planShipDate.Month, Math.Min(planShipDate.Day, DateTime.DaysInMonth(2026, planShipDate.Month)));
-            }
+            DateOnly planShipDate = explicitShipDate ?? orderDate.AddDays(Math.Clamp(defaultProdDays, 1, 180));
 
             DateOnly? factShipDate = null;
             if (colFactShipDate != -1 && colFactShipDate < table.Columns.Count && row[colFactShipDate] != null)
             {
                 factShipDate = TryParseDateOnly(row[colFactShipDate]);
-                if (factShipDate.HasValue && factShipDate.Value.Year < 2026)
-                {
-                    factShipDate = new DateOnly(2026, factShipDate.Value.Month, Math.Min(factShipDate.Value.Day, DateTime.DaysInMonth(2026, factShipDate.Value.Month)));
-                }
             }
 
             decimal amount = 0;
@@ -351,7 +343,7 @@ public class Excel1CImportService
                 paidAmount = ParseDecimalAmount(row[colPaid]);
             }
 
-            string? productName = extractedProduct ?? ExtractProductName(contract, comment, cleanClientName);
+            string? productName = (colProduct >= 0 ? row[colProduct]?.ToString()?.Trim() : null) ?? extractedProduct ?? ExtractProductName(contract, comment, cleanClientName);
 
             var requiredStages = new List<string>();
             var stageStatuses = new Dictionary<string, string>();
@@ -383,6 +375,7 @@ public class Excel1CImportService
                 IsExistingClient = isExisting,
                 ExistingClientId = matchedClient?.Id,
                 OrderDate = orderDate,
+                PaymentDate = colPaymentDate >= 0 ? TryParseDateOnly(row[colPaymentDate]) : null,
                 PlanShipDate = planShipDate,
                 FactShipDate = factShipDate,
                 HasExplicitShipDate = hasExplicitShipDate,
@@ -518,7 +511,7 @@ public class Excel1CImportService
             return (p1, p2, true);
         }
 
-        var matchFioInText = Regex.Match(raw, @"([А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.[А-ЯЁ]\.)");
+        var matchFioInText = Regex.Match(raw, @"^([А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.[А-ЯЁ]\.)");
         if (matchFioInText.Success)
         {
             string clientFio = matchFioInText.Groups[1].Value.Trim();
@@ -532,7 +525,7 @@ public class Excel1CImportService
             return (cleanFio, null, true);
         }
 
-        if (ContainsOrgOrFio(raw))
+        if (ContainsOrgOrFio(raw) || Regex.IsMatch(raw, @"^[А-ЯЁA-Z][а-яёa-z-]+(?:\s+[А-ЯЁA-Z][а-яёa-z-]+){1,2}$"))
         {
             string cleanOrg = Regex.Replace(raw, @"(?:\s+\+\d+|\s+ОТМЕНА)$", "").Trim();
             return (cleanOrg, null, true);
@@ -596,8 +589,29 @@ public class Excel1CImportService
             };
         }
 
+        await using var transaction = _context.Database.IsRelational()
+            ? await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        var numbers = selectedItems.Select(i => i.DocNumber?.Trim())
+            .Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        if (numbers.Distinct(StringComparer.OrdinalIgnoreCase).Count() != numbers.Count)
+            throw new InvalidOperationException("В выбранных строках повторяются номера заказов.");
+        var existingNumber = await _context.Zakazy.Where(z => numbers.Contains(z.NomerZakaza))
+            .Select(z => z.NomerZakaza).FirstOrDefaultAsync();
+        if (existingNumber != null)
+            throw new InvalidOperationException($"Заказ {existingNumber} уже существует. Снимите отметку с повторной строки.");
+        foreach (var row in selectedItems)
+        {
+            if (string.IsNullOrWhiteSpace(row.ClientName) || row.OrderDate == default ||
+                row.PlanShipDate < row.OrderDate || row.FactShipDate < row.OrderDate || row.PaidAmount < 0)
+                throw new InvalidOperationException($"Заказ {row.DocNumber}: проверьте клиента, даты и аванс.");
+        }
+
         int targetManagerId = defaultManagerId ?? 1;
         var allStaff = await _context.Sotrudniki.ToListAsync();
+
+        if (!allStaff.Any(s => s.Id == targetManagerId))
+            throw new InvalidOperationException("Выберите ответственного сотрудника.");
 
         var catalogStages = await _context.EtapYProizvodstva
             .OrderBy(e => e.PoryadkovyNomer)
@@ -672,19 +686,20 @@ public class Excel1CImportService
                 }
             }
 
-            decimal prepayment = item.PaidAmount > 0 ? item.PaidAmount : item.Amount;
+            decimal prepayment = item.PaidAmount;
             var zakaz = new Zakaz
             {
-                NomerZakaza = !string.IsNullOrWhiteSpace(item.DocNumber) ? item.DocNumber : null,
+                NomerZakaza = !string.IsNullOrWhiteSpace(item.DocNumber) ? item.DocNumber.Trim() : null,
                 NomerDogovora = !string.IsNullOrWhiteSpace(item.Contract) ? item.Contract : null,
                 MontazhSbor = !string.IsNullOrWhiteSpace(item.QuantityOrMount) ? item.QuantityOrMount : null,
                 IdKlienta = klient.Id,
                 IdMenedzhera = orderManagerId,
                 DataPriema = item.OrderDate,
+                DataOplaty = item.PaymentDate,
                 PlanDataOtgruzki = item.PlanShipDate,
                 FactDataOtgruzki = item.FactShipDate,
                 SummaPredoplaty = prepayment,
-                Status = "в работе"
+                Status = item.FactShipDate.HasValue ? "отгружен" : "в работе"
             };
 
             _context.Zakazy.Add(zakaz);
@@ -732,7 +747,7 @@ public class Excel1CImportService
             int qty = 1;
             if (!string.IsNullOrWhiteSpace(item.QuantityOrMount))
             {
-                var qtyMatch = Regex.Match(item.QuantityOrMount, @"(\d+)\s*(?:шт|к-т|компл)");
+                var qtyMatch = Regex.Match(item.QuantityOrMount, @"(\d+)\s*(?:шт|к-т|компл|$)");
                 if (qtyMatch.Success && int.TryParse(qtyMatch.Groups[1].Value, out int qVal))
                 {
                     qty = Math.Max(1, qVal);
@@ -762,9 +777,7 @@ public class Excel1CImportService
                     .ToList();
 
                 if (stagesForOrder.Count == 0)
-                {
-                    stagesForOrder = catalogStages;
-                }
+                    throw new InvalidOperationException($"Для заказа {item.DocNumber} нет соответствующих операций в справочнике.");
             }
             else
             {
@@ -773,7 +786,7 @@ public class Excel1CImportService
 
             if (stagesForOrder.Count > 0)
             {
-                int totalDays = Math.Max(1, zakaz.PlanDataOtgruzki.DayNumber - zakaz.DataPriema.DayNumber);
+                int totalDays = Math.Max(0, zakaz.PlanDataOtgruzki.DayNumber - zakaz.DataPriema.DayNumber);
                 double step = (double)totalDays / stagesForOrder.Count;
 
                 for (int s = 0; s < stagesForOrder.Count; s++)
@@ -793,11 +806,11 @@ public class Excel1CImportService
                         if (!string.IsNullOrWhiteSpace(kv.Value))
                         {
                             string rawV = kv.Value.Trim().ToLowerInvariant();
-                            if (rawV == "вр")
+                            if (rawV is "вр" or "в работе")
                             {
                                 stageStatus = "в работе";
                             }
-                            else if (rawV == "+" || rawV.Contains("со склада") || rawV.Length > 0)
+                            else if (rawV is "+" or "завершён" or "готово" || rawV.Contains("со склада"))
                             {
                                 stageStatus = "завершён";
                             }
@@ -818,6 +831,10 @@ public class Excel1CImportService
                 }
             }
 
+            if (!zakaz.FactDataOtgruzki.HasValue && zakaz.EtapyZakaza.Count > 0 &&
+                zakaz.EtapyZakaza.All(stage => stage.Status == "завершён"))
+                zakaz.Status = "готов к отгрузке";
+
             string docInfo = !string.IsNullOrWhiteSpace(item.DocNumber) ? $" наряд №{item.DocNumber}." : "";
             string addrInfo = !string.IsNullOrWhiteSpace(item.Address) ? $" Адрес: {item.Address}." : "";
             string phoneInfo = !string.IsNullOrWhiteSpace(item.Phone) ? $" Тел: {item.Phone}." : "";
@@ -834,6 +851,7 @@ public class Excel1CImportService
             await _context.SaveChangesAsync();
         }
 
+        if (transaction != null) await transaction.CommitAsync();
         return new Import1CResultDto
         {
             Success = true,
@@ -857,7 +875,7 @@ public class Excel1CImportService
         {
             int d = int.Parse(matchShort.Groups[1].Value);
             int m = int.Parse(matchShort.Groups[2].Value);
-            int y = matchShort.Groups[3].Success ? int.Parse(matchShort.Groups[3].Value) : 2026;
+            int y = matchShort.Groups[3].Success ? int.Parse(matchShort.Groups[3].Value) : DateTime.Today.Year;
             if (y < 100) y += 2000;
             if (m >= 1 && m <= 12 && d >= 1 && d <= DateTime.DaysInMonth(y, m))
             {

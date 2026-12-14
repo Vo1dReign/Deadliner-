@@ -19,6 +19,9 @@ public class EtapyZakazaController : ControllerBase
         _calculator = calculator;
     }
 
+    private Task<int> WorkshopRoleAsync() => _context.Roli
+        .Where(r => r.Nazvanie == "Сотрудник цеха").Select(r => r.Id).SingleAsync();
+
     [HttpGet("zakaz/{zakazId}")]
     public async Task<ActionResult<IEnumerable<EtapZakaza>>> GetZakaz(int zakazId)
     {
@@ -43,6 +46,22 @@ public class EtapyZakazaController : ControllerBase
         if (zakaz == null)
             return NotFound(new { message = "Заказ не найден." });
 
+        if (HttpContext != null) dto.RequesterId = int.Parse(User.Identity!.Name!);
+        if (dto.RequesterId.HasValue)
+        {
+            var requester = await _context.Sotrudniki
+                .Include(s => s.Rol)
+                .FirstOrDefaultAsync(s => s.Id == dto.RequesterId.Value);
+
+            bool isSupervisor = requester != null && (requester.IdRoli == 1 || (requester.Rol != null && requester.Rol.Nazvanie.ToLower().Contains("начальник")));
+            bool isProjectManager = zakaz.IdMenedzhera == dto.RequesterId.Value;
+
+            if (!isSupervisor && !isProjectManager)
+            {
+                return StatusCode(403, new { message = "Добавлять этапы в маршрут заказа может только менеджер этого проекта или администратор." });
+            }
+        }
+
         EtapProizvodstva? etapCatalog = null;
         if (dto.IdEtapa.HasValue && dto.IdEtapa.Value > 0)
         {
@@ -61,7 +80,9 @@ public class EtapyZakazaController : ControllerBase
             if (etapCatalog == null)
             {
                 int maxOrder = await _context.EtapYProizvodstva.MaxAsync(e => (int?)e.PoryadkovyNomer) ?? 0;
-                int targetRole = dto.IdRoliOtvetstvennogo ?? 3;
+                int targetRole = dto.IdRoliOtvetstvennogo ?? await WorkshopRoleAsync();
+                if (!await _context.Roli.AnyAsync(r => r.Id == targetRole))
+                    return BadRequest(new { message = "Должность не найдена." });
                 etapCatalog = new EtapProizvodstva
                 {
                     Nazvanie = cleanName,
@@ -69,28 +90,12 @@ public class EtapyZakazaController : ControllerBase
                     TipEtapa = "ручной",
                     IdRoliOtvetstvennogo = targetRole
                 };
-                _context.EtapYProizvodstva.Add(etapCatalog);
-                await _context.SaveChangesAsync();
+
             }
         }
 
         if (etapCatalog == null)
             return BadRequest(new { message = "Укажите название технологического этапа." });
-
-        if (dto.RequesterId.HasValue)
-        {
-            var requester = await _context.Sotrudniki
-                .Include(s => s.Rol)
-                .FirstOrDefaultAsync(s => s.Id == dto.RequesterId.Value);
-
-            bool isSupervisor = requester != null && (requester.IdRoli == 1 || (requester.Rol != null && requester.Rol.Nazvanie.ToLower().Contains("начальник")));
-            bool isProjectManager = zakaz.IdMenedzhera == dto.RequesterId.Value;
-
-            if (!isSupervisor && !isProjectManager)
-            {
-                return StatusCode(403, new { message = "Добавлять этапы в маршрут заказа может только менеджер этого проекта или администратор." });
-            }
-        }
 
         Sotrudnik? assignee = null;
         if (dto.IdSotrudnika.HasValue && dto.IdSotrudnika.Value > 0)
@@ -99,18 +104,14 @@ public class EtapyZakazaController : ControllerBase
                 .Include(s => s.Rol)
                 .FirstOrDefaultAsync(s => s.Id == dto.IdSotrudnika.Value);
 
-            if (assignee != null)
-            {
-                int reqRole = etapCatalog.IdRoliOtvetstvennogo ?? 3;
-                bool isWorkshopOperation = reqRole == 3;
-                bool isOfficeWorker = assignee.IdRoli != 3 && assignee.IdRoli != 1;
-                if (isWorkshopOperation && isOfficeWorker)
-                {
-                    return BadRequest(new {
-                        message = $"На производственную операцию цеха «{etapCatalog.Nazvanie}» нельзя назначить офисного сотрудника ({assignee.Fio}, {assignee.Rol?.Nazvanie ?? "Офис"}). На операции цеха назначаются только сотрудники цеха."
-                    });
-                }
-            }
+            if (assignee == null || assignee.IdRoli != (etapCatalog.IdRoliOtvetstvennogo ?? await WorkshopRoleAsync()))
+                return BadRequest(new { message = "Выберите сотрудника с должностью, указанной для этой операции." });
+        }
+
+        if (etapCatalog.Id == 0)
+        {
+            _context.EtapYProizvodstva.Add(etapCatalog);
+            await _context.SaveChangesAsync();
         }
 
         DateOnly planDate = dto.PlanData ?? zakaz.PlanDataOtgruzki;
@@ -161,6 +162,7 @@ public class EtapyZakazaController : ControllerBase
         if (stage == null)
             return NotFound(new { message = "Этап заказа не найден." });
 
+        if (HttpContext != null) requesterId = int.Parse(User.Identity!.Name!);
         if (requesterId.HasValue)
         {
             var requester = await _context.Sotrudniki
@@ -196,6 +198,7 @@ public class EtapyZakazaController : ControllerBase
         [HttpGet("my/{sotrudnikId}")]
     public async Task<IActionResult> GetMyTasks(int sotrudnikId, [FromQuery] bool allForSupervisor = false)
     {
+        if (HttpContext != null) sotrudnikId = int.Parse(User.Identity!.Name!);
         var user = await _context.Sotrudniki
             .Include(s => s.Rol)
             .FirstOrDefaultAsync(s => s.Id == sotrudnikId);
@@ -205,6 +208,7 @@ public class EtapyZakazaController : ControllerBase
 
         bool isSupervisor = user.IdRoli == 1 || (user.Rol != null && user.Rol.Nazvanie.ToLower().Contains("начальник"));
 
+        var workshopRole = await WorkshopRoleAsync();
         var query = _context.EtapyZakazov
             .Include(e => e.Etap)
                 .ThenInclude(ep => ep.RolOtvetstvennogo)
@@ -216,7 +220,7 @@ public class EtapyZakazaController : ControllerBase
         if (!isSupervisor || !allForSupervisor)
         {
             query = query.Where(e => e.IdSotrudnika == sotrudnikId ||
-                                    (e.IdSotrudnika == null && e.Etap.IdRoliOtvetstvennogo == user.IdRoli));
+                                    (e.IdSotrudnika == null && (e.Etap.IdRoliOtvetstvennogo ?? workshopRole) == user.IdRoli));
         }
 
         var list = await query
@@ -231,7 +235,7 @@ public class EtapyZakazaController : ControllerBase
             int daysLeft = e.PlanData.DayNumber - today.DayNumber;
             bool canComplete = isSupervisor ||
                                (e.IdSotrudnika == sotrudnikId) ||
-                               (e.IdSotrudnika == null && (e.Etap.IdRoliOtvetstvennogo == null || e.Etap.IdRoliOtvetstvennogo == user.IdRoli));
+                               (e.IdSotrudnika == null && ((e.Etap.IdRoliOtvetstvennogo ?? workshopRole) == user.IdRoli));
 
             return new
             {
@@ -272,6 +276,7 @@ public class EtapyZakazaController : ControllerBase
         if (etap == null)
             return NotFound(new { message = "Этап заказа не найден" });
 
+        if (HttpContext != null) dto.RequesterId = int.Parse(User.Identity!.Name!);
         if (dto.RequesterId.HasValue)
         {
             var requester = await _context.Sotrudniki.Include(s => s.Rol).FirstOrDefaultAsync(s => s.Id == dto.RequesterId.Value);
@@ -289,18 +294,8 @@ public class EtapyZakazaController : ControllerBase
         if (dto.IdSotrudnika.HasValue && etap.IdSotrudnika != dto.IdSotrudnika.Value)
         {
             var emp = await _context.Sotrudniki.Include(s => s.Rol).FirstOrDefaultAsync(s => s.Id == dto.IdSotrudnika.Value);
-            if (emp != null)
-            {
-                int reqRole = etap.Etap?.IdRoliOtvetstvennogo ?? 3;
-                bool isWorkshopOperation = reqRole == 3;
-                bool isOfficeWorker = emp.IdRoli != 3 && emp.IdRoli != 1;
-                if (isWorkshopOperation && isOfficeWorker)
-                {
-                    return BadRequest(new {
-                        message = $"На производственную операцию цеха «{etap.Etap?.Nazvanie}» нельзя назначить офисного сотрудника ({emp.Fio}, {emp.Rol?.Nazvanie ?? "Офис"}). На операции цеха назначаются только сотрудники цеха."
-                    });
-                }
-            }
+            if (emp == null || emp.IdRoli != (etap.Etap?.IdRoliOtvetstvennogo ?? await WorkshopRoleAsync()))
+                return BadRequest(new { message = "Выберите сотрудника с должностью, указанной для этой операции." });
 
             etap.IdSotrudnika = dto.IdSotrudnika.Value;
             etap.Sotrudnik = emp;
@@ -316,11 +311,7 @@ public class EtapyZakazaController : ControllerBase
         }
 
         if (!string.IsNullOrEmpty(dto.Status) && etap.Status != dto.Status)
-        {
-            changeParts.Add($"статус: {dto.Status}");
-            etap.Status = dto.Status;
-            changed = true;
-        }
+            return BadRequest(new { message = "Для завершения этапа используйте действие «Завершить»." });
 
         if (changed)
         {
@@ -350,7 +341,12 @@ public class EtapyZakazaController : ControllerBase
         if (etap == null)
             return NotFound(new { message = "Этап заказа не найден" });
 
-        int actualSotrudnikId = dto?.SotrudnikId ?? etap.IdSotrudnika ?? 1;
+        if (etap.Status == "завершён" || etap.FactData.HasValue)
+            return Conflict(new { message = "Этап уже завершён" });
+        if (etap.Zakaz.FactDataOtgruzki.HasValue)
+            return Conflict(new { message = "Заказ уже отгружен" });
+
+        int actualSotrudnikId = HttpContext != null ? int.Parse(User.Identity!.Name!) : dto?.SotrudnikId ?? 0;
         var performer = await _context.Sotrudniki
             .Include(s => s.Rol)
             .FirstOrDefaultAsync(s => s.Id == actualSotrudnikId);
@@ -361,7 +357,7 @@ public class EtapyZakazaController : ControllerBase
         bool isSupervisor = performer.IdRoli == 1 || (performer.Rol != null && performer.Rol.Nazvanie.ToLower().Contains("начальник"));
         bool isDirectAssignee = etap.IdSotrudnika.HasValue && etap.IdSotrudnika.Value == performer.Id;
         bool isRoleMatch = etap.IdSotrudnika == null &&
-            (etap.Etap.IdRoliOtvetstvennogo == null || etap.Etap.IdRoliOtvetstvennogo == performer.IdRoli);
+            (etap.Etap.IdRoliOtvetstvennogo ?? await WorkshopRoleAsync()) == performer.IdRoli;
 
         if (!isSupervisor && !isDirectAssignee && !isRoleMatch)
         {
@@ -403,7 +399,9 @@ public class EtapyZakazaController : ControllerBase
         _context.ZhurnalIzmenenii.Add(log);
 
         var allStages = await _context.EtapyZakazov
+            .Include(e => e.Etap)
             .Where(e => e.IdZakaza == etap.IdZakaza)
+            .OrderBy(e => e.PlanData).ThenBy(e => e.Etap.PoryadkovyNomer).ThenBy(e => e.Id)
             .ToListAsync();
 
         bool allCompleted = allStages.All(s => s.Id == etap.Id || s.Status == "завершён");
@@ -420,6 +418,12 @@ public class EtapyZakazaController : ControllerBase
         }
         else
         {
+            var next = allStages.First(s => s.Status != "завершён");
+            if (next.Status == "не начат" && !allStages.Any(s => s.Status == "в работе"))
+            {
+                next.Status = "в работе";
+                log.OpisanieIzmenenia += $" Начат этап «{next.Etap.Nazvanie}».";
+            }
             etap.Zakaz.Status = _calculator.GetStatus(etap.Zakaz);
         }
 

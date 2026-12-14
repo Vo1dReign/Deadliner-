@@ -1,3 +1,4 @@
+document.addEventListener('DOMContentLoaded', () => { if (requireAdmin()) loadRoleOptions('rol'); });
 let isPhoneVerified = false;
 let smsCooldownSeconds = 0;
 let cooldownInterval = null;

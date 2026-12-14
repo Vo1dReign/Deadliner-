@@ -1,4 +1,4 @@
-﻿const API = '/api';
+const API = '/api';
 
 let activeOrdersData = [];
 let archiveOrdersData = [];
@@ -10,6 +10,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadReportStats();
     loadActiveOrders();
+    const form = document.getElementById('reportPeriod');
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const from = document.getElementById('periodFrom').value;
+        const to = document.getElementById('periodTo').value;
+        if (from && to && from > to) return showToast('Проверьте границы периода', 'warning');
+        period = { from, to };
+        refreshReport();
+    });
+    form.addEventListener('reset', () => {
+        period = {};
+        setTimeout(refreshReport, 0);
+    });
+    document.getElementById('lateOnly').addEventListener('change', refreshReport);
 });
 
 async function loadReportStats() {
@@ -19,14 +33,10 @@ async function loadReportStats() {
 
         const stats = await res.json();
 
-        document.getElementById('totalCount').textContent = stats.totalOrders;
-        document.getElementById('doneCount').textContent = stats.shippedOrders;
-        document.getElementById('overdueCount').textContent = stats.overdueOrders;
-
         if (stats.currentMonth) {
             document.getElementById('curMonthTitle').textContent = `Текущий: ${stats.currentMonth.name}`;
             const curRateEl = document.getElementById('curAdherenceRate');
-            curRateEl.textContent = `${stats.currentMonth.adherenceRate}%`;
+            curRateEl.textContent = stats.currentMonth.total ? `${stats.currentMonth.adherenceRate}%` : 'Нет данных';
             curRateEl.className = `kpi-adherence-rate ${getRateClass(stats.currentMonth.adherenceRate)}`;
 
             document.getElementById('curTotal').textContent = stats.currentMonth.total;
@@ -37,7 +47,7 @@ async function loadReportStats() {
         if (stats.prevMonth) {
             document.getElementById('prevMonthTitle').textContent = `Прошлый: ${stats.prevMonth.name}`;
             const prevRateEl = document.getElementById('prevAdherenceRate');
-            prevRateEl.textContent = `${stats.prevMonth.adherenceRate}%`;
+            prevRateEl.textContent = stats.prevMonth.total ? `${stats.prevMonth.adherenceRate}%` : 'Нет данных';
             prevRateEl.className = `kpi-adherence-rate ${getRateClass(stats.prevMonth.adherenceRate)}`;
 
             document.getElementById('prevTotal').textContent = stats.prevMonth.total;
@@ -61,9 +71,7 @@ async function loadActiveOrders() {
         if (!response.ok) throw new Error('Ошибка загрузки заказов');
 
         activeOrdersData = await response.json();
-        if (currentReportTab === 'active') {
-            renderActiveOrdersTable(activeOrdersData);
-        }
+        refreshReport();
     } catch (err) {
         console.error(err);
         document.getElementById('reportsTable').innerHTML = 
@@ -108,7 +116,34 @@ function switchReportTab(tab) {
     }
 }
 
+let period = {};
+function inPeriod(order) {
+    return (!period.from || order.planDataOtgruzki >= period.from) &&
+        (!period.to || order.planDataOtgruzki <= period.to);
+}
+
+function shipped(order) {
+    return Boolean(order.factDataOtgruzki) || ['отгружен', 'завершён'].includes(order.status);
+}
+
+function late(order) {
+    if (order.factDataOtgruzki) return order.factDataOtgruzki > order.planDataOtgruzki;
+    return !shipped(order) && order.planDataOtgruzki < new Date().toLocaleDateString('sv-SE');
+}
+
+function refreshReport() {
+    const rows = activeOrdersData.filter(inPeriod);
+    document.getElementById('totalCount').textContent = rows.length;
+    document.getElementById('doneCount').textContent = rows.filter(shipped).length;
+    document.getElementById('overdueCount').textContent = rows.filter(late).length;
+    document.getElementById('comparisonGrid').hidden = Boolean(period.from || period.to);
+    if (currentReportTab === 'active') renderActiveOrdersTable(activeOrdersData);
+    else renderArchiveOrdersTable(archiveOrdersData);
+}
+
 function renderActiveOrdersTable(orders) {
+    orders = orders.filter(o => !shipped(o) && inPeriod(o) &&
+        (!document.getElementById('lateOnly').checked || late(o)));
     const thead = document.getElementById('reportsTableHead');
     thead.innerHTML = `
         <tr>
@@ -130,9 +165,7 @@ function renderActiveOrdersTable(orders) {
     }
 
     orders.forEach(order => {
-        const today = new Date();
-        const shipDate = new Date(order.planDataOtgruzki);
-        const daysLeft = Math.ceil((shipDate - today) / (1000 * 60 * 60 * 24));
+        const daysLeft = remainingDays(order.planDataOtgruzki);
 
         let badgeClass = 'yellow';
         if (order.status === 'завершён' || order.status === 'отгружен') badgeClass = 'green';
@@ -161,6 +194,8 @@ function renderActiveOrdersTable(orders) {
 }
 
 function renderArchiveOrdersTable(orders) {
+    orders = orders.filter(o => inPeriod(o) &&
+        (!document.getElementById('lateOnly').checked || late(o)));
     const thead = document.getElementById('reportsTableHead');
     thead.innerHTML = `
         <tr>
@@ -202,7 +237,7 @@ function renderArchiveOrdersTable(orders) {
 
         const factDateFormatted = order.factDataOtgruzki 
             ? formatDateDisplay(order.factDataOtgruzki)
-            : 'Сегодня';
+            : 'Дата не указана';
 
         const row = document.createElement('tr');
         row.innerHTML = `

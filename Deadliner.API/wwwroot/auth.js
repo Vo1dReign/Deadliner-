@@ -1,12 +1,23 @@
+function htmlText(value) {
+    return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+const sessionFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+    const response = await sessionFetch(...args);
+    if (response.status === 401 && !location.pathname.endsWith('/login.html')) {
+        localStorage.removeItem('user');
+        location.replace('/login.html');
+    }
+    return response;
+};
+
 function requireAuth() {
     let user = JSON.parse(localStorage.getItem('user'));
     if (!user) {
         window.location.href = 'login.html';
         return null;
-    }
-    if (user.id === 1 && user.rol !== 'Администратор') {
-        user.rol = 'Администратор';
-        localStorage.setItem('user', JSON.stringify(user));
     }
     return user;
 }
@@ -19,16 +30,16 @@ function showUserInfo() {
     if (nav) {
         const initials = user.fio ? user.fio.charAt(0).toUpperCase() : 'U';
         const avatarContent = user.foto 
-            ? `<img src="${user.foto}" alt="${initials}" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`
-            : initials;
+            ? `<img src="${htmlText(user.foto)}" alt="${htmlText(initials)}" style="width:100%; height:100%; object-fit:cover; border-radius:8px;">`
+            : htmlText(initials);
 
         nav.innerHTML = `
             <div class="user-panel">
                 <a href="profile.html" class="user-details" title="Перейти в личный профиль" style="text-decoration:none; color:inherit; display:flex; align-items:center; gap:12px; flex:1; min-width:0;">
                     <div class="avatar-box" style="padding:0; overflow:hidden;">${avatarContent}</div>
                     <div style="overflow:hidden;">
-                        <div class="user-text-name">${user.fio}</div>
-                        <div class="user-text-role">${user.rol}</div>
+                        <div class="user-text-name">${htmlText(user.fio)}</div>
+                        <div class="user-text-role">${htmlText(user.rol)}</div>
                     </div>
                 </a>
                 <button class="logout-link-btn" title="Выйти из системы" onclick="logout()">
@@ -59,7 +70,7 @@ function applyRoleRules(user) {
     if (!user) return;
     const isAdmin = user.rol === 'Администратор' || user.idRoli === 1;
 
-    const isOffice = user.rol !== 'Сотрудник цеха' && user.idRoli !== 3;
+    const isOffice = user.rol !== 'Сотрудник цеха';
 
     document.querySelectorAll('.admin-only').forEach(el => {
         if (!isAdmin) el.style.display = 'none';
@@ -72,7 +83,8 @@ function applyRoleRules(user) {
     });
 }
 
-function logout() {
+async function logout() {
+    await fetch('/api/logout', { method: 'POST' });
     localStorage.removeItem('user');
     window.location.href = 'login.html';
 }
@@ -113,7 +125,7 @@ function showToast(message, type = 'success', title = null) {
         ${iconSvg}
         <div class="toast-body">
             ${finalTitle ? `<div class="toast-title">${finalTitle}</div>` : ''}
-            <div class="toast-msg">${message}</div>
+            <div class="toast-msg">${htmlText(message)}</div>
         </div>
         <button class="toast-close-btn" onclick="this.closest('.toast-item').remove()">✕</button>
     `;
@@ -152,7 +164,7 @@ function showConfirm(title, message, options = {}) {
                     <div class="icon-circle">${iconSvg}</div>
                     <div class="custom-confirm-title">${title}</div>
                 </div>
-                <div class="custom-confirm-message">${message}</div>
+                <div class="custom-confirm-message">${htmlText(message)}</div>
                 <div class="custom-confirm-actions">
                     <button type="button" class="btn-modern btn-ghost" id="confirmCancelBtn">${cancelText}</button>
                     <button type="button" class="btn-modern ${isDanger ? 'btn-danger' : 'btn-primary'}" 
@@ -190,4 +202,33 @@ function formatByn(amount) {
     const num = Number(amount);
     const formatted = num.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return `<span class="bel-ruble-badge">${formatted}&nbsp;${BEL_RUBLE_SVG}</span>`;
+}
+
+async function loadRoleOptions(id) {
+    const select = document.getElementById(id);
+    const response = await fetch('/api/sotrudniki/roli');
+    if (!response.ok) throw new Error('Не удалось получить должности');
+    const roles = await response.json();
+    select.replaceChildren(...roles.map(role => new Option(role.nazvanie, role.id)));
+    const workshop = roles.find(role => role.nazvanie === 'Сотрудник цеха');
+    if (workshop) select.value = workshop.id;
+    return workshop?.id;
+}
+
+function remainingDays(date) {
+    const now = new Date();
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return (Date.parse(date) - today) / 86400000;
+}
+
+async function currentThresholds() {
+    const response = await fetch('/api/porogisrochnosti');
+    if (!response.ok) throw new Error('Не удалось получить пороги сроков');
+    const rows = await response.json();
+    const yellow = rows.find(row => /^ж[её]л/i.test(row.cvet));
+    return {
+        redDays: rows.find(row => /^крас/i.test(row.cvet))?.dneyDo ?? 2,
+        yellowFrom: yellow?.dneyOt ?? 3,
+        yellowTo: yellow?.dneyDo ?? 7
+    };
 }

@@ -12,6 +12,7 @@ public class EtapProizvodstva
 
     public int? IdRoliOtvetstvennogo { get; set; }
 
+    [System.ComponentModel.DataAnnotations.Schema.ForeignKey(nameof(IdRoliOtvetstvennogo))]
     public Rol? RolOtvetstvennogo { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public ICollection<EtapZakaza> EtapyZakazov { get; set; } = new List<EtapZakaza>();

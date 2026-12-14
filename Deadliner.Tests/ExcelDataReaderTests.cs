@@ -14,9 +14,20 @@ public class ExcelDataReaderTests
     public async Task CanParseGrafikExcelFileWithService()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        string path = "/home/voidreign/.gemini/antigravity/brain/fc7c48ff-f989-411a-9daa-939b22aeedb6/.user_uploaded/media_1795258427489_630b2477.xlsx";
-
-        if (!File.Exists(path)) return;
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.AddWorksheet("ГРАФИК");
+        var headers = new[] { "№ заказа", "Дата приёма", "Заказчик", "План отгрузки", "Адрес", "КД", "Предоплата" };
+        for (var i = 0; i < headers.Length; i++) sheet.Cell(1, i + 1).Value = headers[i];
+        sheet.Cell("A2").Value = "ТЕСТ-010";
+        sheet.Cell("B2").Value = new DateTime(2025, 12, 12);
+        sheet.Cell("C2").Value = "Ковалевич Марина Игоревна";
+        sheet.Cell("D2").Value = new DateTime(2026, 1, 15);
+        sheet.Cell("E2").Value = "Минск, Грушевка";
+        sheet.Cell("F2").Value = "план";
+        sheet.Cell("G2").Value = 0;
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        stream.Position = 0;
 
         var options = new DbContextOptionsBuilder<DeadlinerContext>()
             .UseInMemoryDatabase(databaseName: "ExcelTestDb_" + Guid.NewGuid())
@@ -25,14 +36,18 @@ public class ExcelDataReaderTests
         using var db = new DeadlinerContext(options);
         var service = new Excel1CImportService(db);
 
-        using var stream = File.OpenRead(path);
+
 
         var preview = await service.ParseExcelPreviewAsync(stream);
 
         Assert.NotNull(preview);
         Assert.NotEmpty(preview);
 
-        var first = preview.First();
+        var first = Assert.Single(preview);
+        Assert.Equal("Ковалевич Марина Игоревна", first.ClientName);
+        Assert.Equal(new DateOnly(2025, 12, 12), first.OrderDate);
+        Assert.Equal(new DateOnly(2026, 1, 15), first.PlanShipDate);
+        Assert.Equal(0m, first.PaidAmount);
         Assert.False(string.IsNullOrWhiteSpace(first.ClientName));
 
         var withStages = preview.FirstOrDefault(i => i.RequiredStages.Count > 0);
@@ -106,5 +121,13 @@ public class ExcelDataReaderTests
             }
         }
         Assert.True(foundClient);
+        var excluded = await exportService.ExportOrdersScheduleAsync(orderIds: new[] { zakaz.Id + 1 });
+        using var filtered = new XLWorkbook(new MemoryStream(excluded));
+        Assert.DoesNotContain(filtered.Worksheet("ГРАФИК").CellsUsed(),
+            cell => cell.GetString().Contains("ООО Мебель-Тест"));
+        var included = await exportService.ExportOrdersScheduleAsync(orderIds: new[] { zakaz.Id });
+        using var selected = new XLWorkbook(new MemoryStream(included));
+        Assert.Contains(selected.Worksheet("ГРАФИК").CellsUsed(),
+            cell => cell.GetString().Contains("ООО Мебель-Тест"));
     }
 }
