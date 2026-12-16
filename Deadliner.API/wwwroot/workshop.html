@@ -172,11 +172,9 @@
             font-size: 13px;
             font-weight: 700;
             color: #f8fafc;
-            white-space: nowrap;
+            overflow-wrap: anywhere;
             line-height: 1.25;
             max-width: 160px;
-            overflow: hidden;
-            text-overflow: ellipsis;
         }
 
         #userInfo .user-text-role {
@@ -321,6 +319,13 @@
         th, td { overflow-wrap: anywhere; }
         td:first-child { white-space: nowrap; font-size: 19px; }
         thead { position: sticky; top: 0; z-index: 1; }
+        @media (max-width: 1200px) {
+            th, td { padding: 14px 12px; }
+            th:first-child, th:nth-child(n+3) { width: auto !important; }
+            th:nth-child(2) { width: 23%; }
+            td { font-size: 19px; }
+            .days-left { font-size: 21px; }
+        }
         @media (max-width: 930px) {
             header, nav { flex-wrap: wrap; height: auto; }
             table { min-width: 910px; }

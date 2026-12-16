@@ -45,6 +45,7 @@ function populateRoleDropdown(roles) {
     const select = document.getElementById('newRole');
     if (!select) return;
     select.innerHTML = '';
+    select.appendChild(new Option('Выберите должность', ''));
     roles.forEach(r => {
         const opt = document.createElement('option');
         opt.value = r.id;
@@ -177,8 +178,9 @@ function filterUsers() {
     renderUsersTable(filtered);
 }
 
-function openCreateUserModal() {
-    document.getElementById('createUserModal').classList.add('active');
+function openUserModal() {
+    document.getElementById('userModal').classList.add('active');
+    document.getElementById('newRole').value = '';
     document.getElementById('newFio').value = '';
     document.getElementById('newPhone').value = '';
     document.getElementById('newLogin').value = '';
@@ -187,10 +189,10 @@ function openCreateUserModal() {
 }
 
 function closeUserModal() {
-    document.getElementById('createUserModal').classList.remove('active');
+    document.getElementById('userModal').classList.remove('active');
 }
 
-async function createAdminUser(event) {
+async function saveUser(event) {
     event.preventDefault();
     const fio = document.getElementById('newFio').value.trim();
     const phone = document.getElementById('newPhone').value.trim();
@@ -214,7 +216,8 @@ async function createAdminUser(event) {
             closeUserModal();
             loadAdminDashboard();
         } else {
-            showToast('Ошибка при создании пользователя', 'error');
+            const error = await res.json().catch(() => ({}));
+            showToast(error.message || 'Ошибка при создании пользователя', 'error');
         }
     } catch (e) {
         showToast('Ошибка связи с сервером', 'error');
@@ -253,6 +256,7 @@ function openEditUserModal(userId) {
 
     const roleSelect = document.getElementById('editRole');
     roleSelect.innerHTML = '';
+    roleSelect.disabled = userId === requireAuth().id;
     const currentRoleId = user.idRoli || (user.rol ? user.rol.id : 1);
     allRoles.forEach(r => {
         const opt = document.createElement('option');
@@ -325,7 +329,7 @@ function renderAdminOrdersTable(orders) {
     orders.forEach(o => {
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td class="mono" style="font-weight:700;">#${o.id}</td>
+            <td class="mono" style="font-weight:700;">${htmlText(o.nomerZakaza || `#${o.id}`)}</td>
             <td style="font-weight:700;">${htmlText(o.klient?.fioNazvanie ?? '—')}</td>
             <td class="mono" style="font-size:13px;">${o.dataPriema}</td>
             <td class="mono" style="font-weight:700; font-size:13px;">${o.planDataOtgruzki}</td>
@@ -394,7 +398,8 @@ async function deleteAdminOrder(id) {
 function filterAdminOrders() {
     const q = document.getElementById('adminOrderSearch').value.trim().toLowerCase();
     const filtered = allOrders.filter(o => 
-        o.id.toString().includes(q) || 
+        o.id.toString().includes(q) ||
+        (o.nomerZakaza || '').toLowerCase().includes(q) ||
         (o.klient?.fioNazvanie || '').toLowerCase().includes(q)
     );
     renderAdminOrdersTable(filtered);

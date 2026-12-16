@@ -724,9 +724,8 @@ footer.app-footer {
     font-size: 13.5px;
     font-weight: 700;
     color: var(--text-main);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
 }
 
 .user-text-role {
@@ -1429,6 +1428,8 @@ footer.app-footer {
 }
 
 .modal-box {
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
     background: var(--bg-card);
     border-radius: var(--radius-lg);
     border: 1px solid var(--border);
@@ -2532,6 +2533,8 @@ table.data-table th.sortable:not(.sorted-asc):not(.sorted-desc) .sort-icon::afte
 }
 
 .table-responsive { max-width: 100%; overflow-x: auto; }
+#sectionUsers .data-table, #sectionOrders .data-table, #stagesTablePanel .data-table { min-width: 930px; }
+#adminOrdersTable td:first-child { white-space: nowrap; }
 .table-responsive:has(#ordersTable) { scrollbar-gutter: stable; }
 .data-table:has(#ordersTable) { min-width: 1400px; }
 #ordersTable .order-id-badge { white-space: nowrap; overflow-wrap: normal; }
