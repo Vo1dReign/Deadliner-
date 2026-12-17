@@ -15,3 +15,6 @@
 **/*.bak
 **/*.mdf
 **/*.ldf
+
+docker-compose.override.yml
+backups/

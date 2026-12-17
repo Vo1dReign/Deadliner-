@@ -1,0 +1,47 @@
+services:
+  deadliner-db:
+    ports: !override
+      - "127.0.0.1:1433:1433"
+    environment:
+      TZ: Europe/Minsk
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    volumes:
+      - ./backups/Daily:/daily
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 4 -d master -Q 'SELECT 1' > /dev/null"]
+      interval: 15s
+      timeout: 8s
+      start_period: 60s
+      retries: 5
+  deadliner-web:
+    build: !override
+      context: .
+      dockerfile: Dockerfile
+    image: deadliner-api:backup-example
+    ports: !override
+      - "127.0.0.1:5216:5216"
+    environment:
+      TZ: Europe/Minsk
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5216
+    volumes:
+      - deadliner_keys:/root/.aspnet/DataProtection-Keys
+    depends_on:
+      deadliner-db:
+        condition: service_healthy
+  deadliner-backup:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: deadliner-backup
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/opt/backup.sh"]
+    environment:
+      TZ: Europe/Minsk
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?Missing MSSQL_SA_PASSWORD}
+    volumes:
+      - ./backups/Daily:/daily
+      - ./deployment/backup.sh:/opt/backup.sh:ro
+    depends_on:
+      deadliner-db:
+        condition: service_healthy
+volumes:
+  deadliner_keys:
